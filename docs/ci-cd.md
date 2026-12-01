@@ -994,9 +994,10 @@ It uses a named Dev Containers workspace volume and disables Ryuk while the
 harness owns cleanup; it does not grant an untrusted guest a host control socket.
 
 Client dependencies live under `scripts/docker-clients`, separate from the
-shipped dashboard/desktop. Both package roots use npm overrides for glob 14.0.3
-and minimatch 11.0.3 in their configured installs to fix
-[glob's cancellation bypass](https://github.com/advisories/GHSA-3g3m-2fjr-6pw4)
+shipped dashboard/desktop. Both package roots use npm overrides for glob 14.0.6
+and minimatch 11.0.5 in their configured installs to fix
+[glob's cancellation bypass](https://github.com/advisories/GHSA-3g3m-2fjr-6pw4),
+[glob's unbounded `ignore` brace expansion](https://github.com/advisories/GHSA-qxr8-q827-836c)
 and [minimatch's pattern amplification](https://github.com/advisories/GHSA-g3hv-75wg-m249)
 without downgrading Testcontainers or the Electron packaging tools.
 The desktop overrides target glob 9+ and minimatch 5+, preserving the
