@@ -46,9 +46,9 @@
   },
   "devDependencies": {
     "@electron/osx-sign": "^2.7.2",
-    "@electron/packager": "^20.3.0",
+    "@electron/packager": "^20.3.1",
     "7zip-bin-full": "^26.6.0",
-    "electron": "^45.4.1",
+    "electron": "^45.5.0",
     "electron-builder": "^26.18.0",
     "pe-library": "^2.0.3",
     "undici": "^7.30.2"
@@ -57,8 +57,8 @@
     "@electron/asar": "^4.3.1",
     "@electron/get": "^5.1.0",
     "@electron/universal": "^3.0.6",
-    "glob@>=9": "14.0.3",
-    "minimatch@>=5": "11.0.3",
+    "glob@>=9": "14.0.6",
+    "minimatch@>=5": "11.0.5",
     "ejs": {
       "jake": "^13.0.3"
     }
