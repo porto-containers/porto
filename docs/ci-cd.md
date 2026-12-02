@@ -995,10 +995,13 @@ harness owns cleanup; it does not grant an untrusted guest a host control socket
 
 Client dependencies live under `scripts/docker-clients`, separate from the
 shipped dashboard/desktop. Both package roots use npm overrides for glob 14.0.6
-and minimatch 11.0.5 in their configured installs to fix
+and minimatch 11.0.10 in their configured installs to fix
 [glob's cancellation bypass](https://github.com/advisories/GHSA-3g3m-2fjr-6pw4),
 [glob's unbounded `ignore` brace expansion](https://github.com/advisories/GHSA-qxr8-q827-836c)
-and [minimatch's pattern amplification](https://github.com/advisories/GHSA-g3hv-75wg-m249)
+[minimatch's pattern amplification](https://github.com/advisories/GHSA-g3hv-75wg-m249),
+[minimatch's quadratic wildcard compile](https://github.com/advisories/GHSA-cf2h-pxjq-68xw),
+[minimatch's escape() mismatch](https://github.com/advisories/GHSA-c859-jr93-m5j4)
+and [minimatch's global pattern cache growth](https://github.com/advisories/GHSA-hqmv-qgp3-jx75)
 without downgrading Testcontainers or the Electron packaging tools.
 The desktop overrides target glob 9+ and minimatch 5+, preserving the
 callback-based glob 7/minimatch 3 peer tree used by Windows Squirrel tooling.

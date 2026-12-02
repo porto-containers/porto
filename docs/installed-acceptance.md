@@ -30,6 +30,9 @@ The fixture:
    project from inheriting the surrounding source checkout. It refuses existing
    Porto processes and listeners
    on the fixed daemon/router ports and Windows Porto named pipe.
+   Because those ports sit in the Linux ephemeral range, each TCP probe ignores
+   a loopback self-connection and re-probes a busy port up to three times, one
+   second apart, before refusing it.
 2. Installs under a path containing both spaces and non-ASCII characters. It
    checks native executable headers, pinned metadata and reported Docker
    **29.7.2**, Compose **5.5.1** and Buildx **0.37.1** versions. Docker's reported

@@ -465,6 +465,35 @@ test('an existing listener is refused without stopping it or using its backend',
   assert.equal(listener.listening, true)
 })
 
+test('a TCP self-connection on an ephemeral fixed port is not mistaken for a listener', async () => {
+  let attempts = 0
+  const connect = (address) => {
+    attempts++
+    const socket = Object.assign(new EventEmitter(), {
+      setTimeout() {}, destroy() {},
+      localAddress: address.host, localPort: address.port, remoteAddress: address.host, remotePort: address.port,
+    })
+    setImmediate(() => socket.emit('connect'))
+    return socket
+  }
+  await available({ host: '127.0.0.1', port: 37623 }, { connect, retryDelay: 0 })
+  assert.equal(attempts, 1)
+})
+
+test('a transient ephemeral listener is re-probed before refusing the fixed port', async () => {
+  let attempts = 0
+  const connect = () => {
+    const socket = Object.assign(new EventEmitter(), { setTimeout() {}, destroy() {}, localPort: 40000, remotePort: 37623 })
+    const busy = ++attempts === 1
+    setImmediate(() => busy
+      ? socket.emit('connect')
+      : socket.emit('error', Object.assign(new Error('synthetic refused'), { code: 'ECONNREFUSED' })))
+    return socket
+  }
+  await available({ host: '127.0.0.1', port: 37623 }, { connect, retryDelay: 0 })
+  assert.equal(attempts, 2)
+})
+
 test('unexpected listener probe errors fail closed with a public category', async () => {
   const connect = () => {
     const socket = Object.assign(new EventEmitter(), { setTimeout() {}, destroy() {} })
