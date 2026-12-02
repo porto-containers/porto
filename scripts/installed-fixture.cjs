@@ -605,15 +605,33 @@ function failureDiagnostic(error) {
   }
 }
 
-async function available(address, { connect = net.connect } = {}) {
+const LISTENER_PROBES = 3
+
+// Fixed Porto ports sit inside the Linux ephemeral range, so a loopback probe can
+// self-connect or briefly hit an unrelated ephemeral listener; re-probe before refusing.
+async function available(address, { connect = net.connect, retryDelay = 1000 } = {}) {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await probe(address, connect)
+    } catch (error) {
+      if (error.code !== 'PORTO_EXISTING_LISTENER' || address.path || attempt >= LISTENER_PROBES) throw error
+      await new Promise((resolve) => setTimeout(resolve, retryDelay))
+    }
+  }
+}
+
+function probe(address, connect) {
   const unverified = (cause) => Object.assign(
     new Error(`Cannot establish that ${JSON.stringify(address)} is unused`, cause ? { cause } : undefined),
     { code: 'PORTO_LISTENER_UNVERIFIED' })
-  await new Promise((resolve, reject) => {
+  return new Promise((resolve, reject) => {
     const socket = connect(address)
     socket.setTimeout(1500)
     socket.once('connect', () => {
+      const selfConnected = !address.path && socket.localPort === socket.remotePort &&
+        socket.localAddress === socket.remoteAddress
       socket.destroy()
+      if (selfConnected) return resolve()
       reject(Object.assign(
         new Error(`Refusing existing listener ${JSON.stringify(address)}; never reuse or stop another Porto instance`),
         { code: 'PORTO_EXISTING_LISTENER' }))
