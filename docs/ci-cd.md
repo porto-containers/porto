@@ -1171,7 +1171,9 @@ security-patched toolchain for local builds and vulnerability scans.
 ## Management and packaging validation
 
 The desktop lockfile also overrides build-only glob/minimatch dependencies to
-patched glob 14 and minimatch 11 releases. EJS retains its existing renderer API
+patched glob 14 and minimatch 11 releases, and forces tar 8 for
+electron-builder and node-gyp to fix node-tar's symlink containment, PAX header
+and memory exhaustion advisories (patched only in tar 8.0.2+). EJS retains its existing renderer API
 while its build-only Jake dependency uses the maintained FileList 2 chain.
 `desktop-dependency-compat.test.cjs` exercises the actual archive matcher,
 FileList and EJS contracts; do not use audit's suggested obsolete packager or

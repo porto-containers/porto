@@ -59,6 +59,7 @@
     "@electron/universal": "^3.0.6",
     "glob@>=9": "14.0.6",
     "minimatch@>=5": "11.0.10",
+    "tar": "^8.1.5",
     "ejs": {
       "jake": "^13.0.3"
     }

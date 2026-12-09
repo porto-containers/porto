@@ -41,3 +41,22 @@ test('patched EJS build dependencies preserve rendering and FileList behavior', 
     await fs.rm(directory, { recursive: true, force: true })
   }
 })
+
+test('patched tar keeps the archive create and strip-extract contract used by packaging', async () => {
+  const fromBuilder = createRequire(require.resolve('app-builder-lib/package.json'))
+  const tar = fromBuilder('tar')
+  const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'porto-packaging-tar-'))
+  try {
+    const source = path.join(directory, 'source')
+    const output = path.join(directory, 'output')
+    const archive = path.join(directory, 'synthetic.tgz')
+    await fs.mkdir(path.join(source, 'synthetic'), { recursive: true })
+    await fs.mkdir(output)
+    await fs.writeFile(path.join(source, 'synthetic', 'payload.txt'), 'synthetic')
+    await tar.create({ file: archive, gzip: true, cwd: source }, ['synthetic'])
+    await tar.extract({ file: archive, cwd: output, strip: 1 })
+    assert.equal(await fs.readFile(path.join(output, 'payload.txt'), 'utf8'), 'synthetic')
+  } finally {
+    await fs.rm(directory, { recursive: true, force: true })
+  }
+})
