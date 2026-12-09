@@ -509,8 +509,9 @@ jobs:
     name: Native filesystem (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
-    # Hosted Windows ARM runners are inherently flaky; see docs/ci-cd.md.
-    continue-on-error: ${{ matrix.os == 'windows-11-arm' }}
+    # Hosted Windows ARM runners are inherently flaky, and Intel macOS is deprecated and
+    # will be removed (Homebrew dropped it; GitHub retires the runners in 2027); see docs/ci-cd.md.
+    continue-on-error: ${{ matrix.os == 'windows-11-arm' || matrix.os == 'macos-26-intel' }}
     strategy:
       fail-fast: true
       matrix:
@@ -519,6 +520,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
+      - name: Warn that Intel macOS is deprecated
+        if: matrix.os == 'macos-26-intel'
+        run: echo "::warning title=Intel macOS deprecated::Intel macOS (darwin/amd64) is unsupported and will be removed from Porto soon. Homebrew no longer supports it and GitHub Actions retires macOS Intel runners in 2027. This row is non-blocking and is not qualification evidence."
       - name: Require ARM64 for the rolling macOS image
         if: matrix.os == 'macos-latest'
         shell: bash
@@ -662,8 +666,9 @@ jobs:
     name: Native installers (${{ matrix.goos }}/${{ matrix.arch }})
     runs-on: ${{ matrix.os }}
     timeout-minutes: 120
-    # Hosted Windows ARM runners are inherently flaky; see docs/ci-cd.md.
-    continue-on-error: ${{ matrix.os == 'windows-11-arm' }}
+    # Hosted Windows ARM runners are inherently flaky, and Intel macOS is deprecated and
+    # will be removed (Homebrew dropped it; GitHub retires the runners in 2027); see docs/ci-cd.md.
+    continue-on-error: ${{ matrix.os == 'windows-11-arm' || matrix.os == 'macos-26-intel' }}
     env:
       CGO_ENABLED: '0'
     strategy:
@@ -687,6 +692,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
+      - name: Warn that Intel macOS is deprecated
+        if: matrix.os == 'macos-26-intel'
+        run: echo "::warning title=Intel macOS deprecated::Intel macOS (darwin/amd64) is unsupported and will be removed from Porto soon. Homebrew no longer supports it and GitHub Actions retires macOS Intel runners in 2027. This row is non-blocking and is not qualification evidence."
 
       - uses: ./.github/actions/setup-go
         with:

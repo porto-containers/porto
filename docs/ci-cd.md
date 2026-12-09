@@ -371,7 +371,7 @@ rows; a future alias change must not silently replace x64 Linux or ARM macOS
 coverage.
 
 Linux ARM64 remains `ubuntu-26.04-arm` and Intel macOS remains
-`macos-26-intel`: GitHub provides neither `ubuntu-latest-arm` nor an Intel
+`macos-26-intel` (deprecated and non-blocking until removed; see below): GitHub provides neither `ubuntu-latest-arm` nor an Intel
 `macos-latest` alias. These pins preserve architecture coverage, not a blanket
 host-version requirement. Windows runner labels, guest/container images and
 toolchain pins are unchanged. Linux still builds SSHFS against the host's FUSE3
@@ -741,7 +741,18 @@ row (platform networking, native filesystem, native installers and emulated
 runtime) uses job-level `continue-on-error`. A failed Windows ARM64 row neither
 fails the workflow nor cancels fail-fast siblings. It still runs every step and
 is reported as failed, so it never counts as Windows ARM64 qualification
-evidence. All other rows remain blocking.
+evidence.
+
+**Intel macOS is deprecated and will be removed soon.** Homebrew no longer
+supports macOS Intel x86_64 (no bottles, so `brew install qemu` builds from
+source and exceeds the installer job's 2-hour limit), Apple dropped Intel in
+macOS 27, and GitHub Actions retires its macOS Intel runners in 2027. Every
+`macos-26-intel` row (native filesystem, native installers and emulated
+runtime) therefore uses job-level `continue-on-error` like Windows ARM64, emits
+an `Intel macOS deprecated` warning annotation, and never counts as qualification
+evidence. These rows, the `macos-26-intel` workflow inputs and the
+`darwin/amd64` release target will be deleted rather than repaired. All other
+rows remain blocking.
 
 Installers are retained for three days as
 `desktop-installers-<darwin|windows>-<amd64|arm64>` CI artifacts. Artifact
