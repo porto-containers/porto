@@ -370,9 +370,8 @@ rollout. Acceptance explicitly rejects the wrong architecture on rolling-image
 rows; a future alias change must not silently replace x64 Linux or ARM macOS
 coverage.
 
-Linux ARM64 remains `ubuntu-26.04-arm` and Intel macOS remains
-`macos-26-intel` (deprecated and non-blocking until removed; see below): GitHub provides neither `ubuntu-latest-arm` nor an Intel
-`macos-latest` alias. These pins preserve architecture coverage, not a blanket
+Linux ARM64 remains `ubuntu-26.04-arm` because GitHub provides no
+`ubuntu-latest-arm` alias. Intel macOS has no CI rows (see below). These pins preserve architecture coverage, not a blanket
 host-version requirement. Windows runner labels, guest/container images and
 toolchain pins are unchanged. Linux still builds SSHFS against the host's FUSE3
 libraries, checks the actual FUSE device and requires actual `/dev/kvm` for the
@@ -506,7 +505,7 @@ Deferring this matrix is an explicit coverage tradeoff, not a fix for those upst
 timing problems. Passing the default gate does **not** establish full
 software-emulated Lima migration, native-resource integration, or engine-restart
 acceptance. Those results require a separate successful run on the selected
-revision and platform. Only the flaky `windows-11-arm` cells use
+revision and platform. Only the deprecated `windows-11-arm` cells use
 `continue-on-error` (see [CI details](#ci-details)); their failures are still
 failures, not acceptance.
 
@@ -518,11 +517,11 @@ gh workflow run emulated-runtime.yml --ref <branch-or-tag> \
   -f platform=windows-11-arm -f phase=migration
 ```
 
-Use `platform=all` and `phase=all` for all 15 cells, or select
+Use `platform=all` and `phase=all` for all 12 cells, or select
 `platform=ubuntu-26.04-arm` for the unaccelerated Linux Lima row. Manual failures remain
 failures, and canceled or unrun cells never count as accepted.
-Select `platform=macos-latest` for Apple Silicon or `platform=macos-26-intel`
-for Intel macOS; the input choices and full matrix use the same runner labels.
+Select `platform=macos-latest` for Apple Silicon; the input choices and full
+matrix use the same runner labels.
 
 Both runtime workflows share `.github/actions/runtime-data/action.yml`, retain
 workload-scoped Go and verified-download caches, and use fail-fast within their
@@ -736,23 +735,23 @@ step. Go test invocations stop starting tests after a failure, and Playwright
 stops after its first failed test. Existing cleanup, timeouts, and bounded
 download retries remain in place.
 
-Hosted `windows-11-arm` runners are inherently flaky, so every Windows ARM64
-row (platform networking, native filesystem, native installers and emulated
-runtime) uses job-level `continue-on-error`. A failed Windows ARM64 row neither
-fails the workflow nor cancels fail-fast siblings. It still runs every step and
-is reported as failed, so it never counts as Windows ARM64 qualification
-evidence.
+**Windows 11 Arm CI rows are deprecated and will be removed.** Hosted
+`windows-11-arm` runners are inherently flaky, so every Windows ARM64 row
+(platform networking, native filesystem, native installers and emulated
+runtime) uses job-level `continue-on-error` and runs
+`.github/actions/deprecated-runner`, which emits a `Windows 11 Arm deprecated`
+warning annotation. A failed Windows ARM64 row neither fails the workflow nor
+cancels fail-fast siblings. It still runs every step and is reported as failed,
+so it never counts as Windows ARM64 qualification evidence. These rows will be
+deleted rather than repaired. The `windows/arm64` cross build stays blocking.
 
-**Intel macOS is deprecated and will be removed soon.** Homebrew no longer
-supports macOS Intel x86_64 (no bottles, so `brew install qemu` builds from
-source and exceeds the installer job's 2-hour limit), Apple dropped Intel in
-macOS 27, and GitHub Actions retires its macOS Intel runners in 2027. Every
-`macos-26-intel` row (native filesystem, native installers and emulated
-runtime) therefore uses job-level `continue-on-error` like Windows ARM64, emits
-an `Intel macOS deprecated` warning annotation, and never counts as qualification
-evidence. These rows, the `macos-26-intel` workflow inputs and the
-`darwin/amd64` release target will be deleted rather than repaired. All other
-rows remain blocking.
+**Intel macOS has no CI rows.** Homebrew no longer supports macOS Intel x86_64
+(no bottles, so `brew install qemu` builds from source and exceeds the
+installer job's 2-hour limit), Apple dropped Intel in macOS 27, and GitHub
+Actions retires its macOS Intel runners in 2027. The former `macos-26-intel`
+native filesystem, native installer and emulated runtime rows were removed.
+Only the blocking `darwin/amd64` cross build and release target remain until
+that target is dropped. All other rows remain blocking.
 
 Installers are retained for three days as
 `desktop-installers-<darwin|windows>-<amd64|arm64>` CI artifacts. Artifact
@@ -845,9 +844,10 @@ retries only after 60 seconds without received bytes, resumes the verified
 partial download with an HTTP range, and keeps a 15-minute per-object bound.
 The first failed object stops its sibling transfers. The anonymous snapshot
 service answers HTTP 401, 403 or 429 when it sheds load from many parallel CI
-jobs, so those responses retry like 5xx and 416: up to ten attempts with
-jittered exponential backoff capped at 60 seconds, honoring `Retry-After` up
-to two minutes. Other 4xx responses, such as 404, still fail at once. Snapshot paths change
+jobs, so those responses retry like 5xx and 416: up to 16 attempts (roughly
+seven minutes, enough to ride out short mirror 5xx outages) with jittered
+exponential backoff capped at 60 seconds, honoring `Retry-After` up to two
+minutes. Other 4xx responses, such as 404, still fail at once. Snapshot paths change
 daily, and the service answers uncached objects far more slowly, so the
 client/data harness waits up to 60 minutes for a cold preparation; the
 development-client job allows 75 minutes for it. Job caches contain only

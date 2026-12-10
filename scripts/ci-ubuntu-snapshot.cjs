@@ -47,7 +47,9 @@ function backoff(attempt, after, random = Math.random) {
 
 // Hosted runners can receive large snapshot objects at well under 100 KB/s, so
 // only a stalled transfer is retried early; progress resumes with HTTP ranges.
-async function downloadFile(url, destination, signal, { stallTimeout = 60000, objectTimeout = 15 * 60000 } = {}) {
+// 16 attempts give roughly seven minutes of backoff to ride out mirror 5xx
+// outages while staying inside the per-object transfer deadline.
+async function downloadFile(url, destination, signal, { stallTimeout = 60000, objectTimeout = 15 * 60000, attempts = 16 } = {}) {
   const deadline = AbortSignal.any([signal, AbortSignal.timeout(objectTimeout)])
   const stopped = () => signal.aborted ? signal.reason
     : new Error(`Snapshot object exceeded its ${objectTimeout / 60000}-minute transfer deadline`)
@@ -99,7 +101,7 @@ async function downloadFile(url, destination, signal, { stallTimeout = 60000, ob
     } catch (error) {
       if (deadline.aborted) throw stopped()
       const reason = connection.signal.aborted ? connection.signal.reason : error
-      if (reason.retryable === false || attempt === 9) throw reason
+      if (reason.retryable === false || attempt >= attempts - 1) throw reason
       console.error(`CI snapshot download retry ${attempt + 1}: ${reason.message}`)
       try {
         await delay(backoff(attempt, reason.retryAfter), undefined, { signal: deadline })

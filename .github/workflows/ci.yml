@@ -128,7 +128,7 @@ jobs:
     name: Native HTTPS and console (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
-    # Hosted Windows ARM runners are inherently flaky; see docs/ci-cd.md.
+    # Windows 11 Arm rows are deprecated and non-blocking; see docs/ci-cd.md.
     continue-on-error: ${{ matrix.os == 'windows-11-arm' }}
     strategy:
       fail-fast: false
@@ -140,6 +140,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
+      - uses: ./.github/actions/deprecated-runner
       - uses: ./.github/actions/setup-go
         with:
           cache-scope: platform-networking
@@ -509,20 +510,17 @@ jobs:
     name: Native filesystem (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
-    # Hosted Windows ARM runners are inherently flaky, and Intel macOS is deprecated and
-    # will be removed (Homebrew dropped it; GitHub retires the runners in 2027); see docs/ci-cd.md.
-    continue-on-error: ${{ matrix.os == 'windows-11-arm' || matrix.os == 'macos-26-intel' }}
+    # Windows 11 Arm rows are deprecated and non-blocking; see docs/ci-cd.md.
+    continue-on-error: ${{ matrix.os == 'windows-11-arm' }}
     strategy:
       fail-fast: true
       matrix:
-        os: [macos-26-intel, macos-latest, windows-2025, windows-11-arm]
+        os: [macos-latest, windows-2025, windows-11-arm]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
-      - name: Warn that Intel macOS is deprecated
-        if: matrix.os == 'macos-26-intel'
-        run: echo "::warning title=Intel macOS deprecated::Intel macOS (darwin/amd64) is unsupported and will be removed from Porto soon. Homebrew no longer supports it and GitHub Actions retires macOS Intel runners in 2027. This row is non-blocking and is not qualification evidence."
+      - uses: ./.github/actions/deprecated-runner
       - name: Require ARM64 for the rolling macOS image
         if: matrix.os == 'macos-latest'
         shell: bash
@@ -666,9 +664,8 @@ jobs:
     name: Native installers (${{ matrix.goos }}/${{ matrix.arch }})
     runs-on: ${{ matrix.os }}
     timeout-minutes: 120
-    # Hosted Windows ARM runners are inherently flaky, and Intel macOS is deprecated and
-    # will be removed (Homebrew dropped it; GitHub retires the runners in 2027); see docs/ci-cd.md.
-    continue-on-error: ${{ matrix.os == 'windows-11-arm' || matrix.os == 'macos-26-intel' }}
+    # Windows 11 Arm rows are deprecated and non-blocking; see docs/ci-cd.md.
+    continue-on-error: ${{ matrix.os == 'windows-11-arm' }}
     env:
       CGO_ENABLED: '0'
     strategy:
@@ -676,9 +673,6 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - os: macos-26-intel
-            goos: darwin
-            arch: amd64
           - os: macos-latest
             goos: darwin
             arch: arm64
@@ -692,9 +686,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
-      - name: Warn that Intel macOS is deprecated
-        if: matrix.os == 'macos-26-intel'
-        run: echo "::warning title=Intel macOS deprecated::Intel macOS (darwin/amd64) is unsupported and will be removed from Porto soon. Homebrew no longer supports it and GitHub Actions retires macOS Intel runners in 2027. This row is non-blocking and is not qualification evidence."
+      - uses: ./.github/actions/deprecated-runner
 
       - uses: ./.github/actions/setup-go
         with:

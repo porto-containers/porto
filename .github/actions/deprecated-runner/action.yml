@@ -1,0 +1,10 @@
+name: Deprecated runner warning
+description: Annotate rows on deprecated hosted runners so they are never read as qualification evidence.
+
+runs:
+  using: composite
+  steps:
+    - name: Warn that Windows 11 Arm rows are deprecated
+      if: runner.os == 'Windows' && runner.arch == 'ARM64'
+      shell: bash
+      run: echo "::warning title=Windows 11 Arm deprecated::Hosted windows-11-arm runners are deprecated in Porto CI and will be removed. They are inherently flaky, so this row is non-blocking, may fail without blocking the workflow and is never Windows ARM64 qualification evidence. See docs/ci-cd.md."
