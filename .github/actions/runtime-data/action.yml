@@ -31,7 +31,7 @@ runs:
           ARM64) qemu_package=qemu-system-arm ;;
           *) echo "::error::Unsupported QEMU runner architecture: $RUNNER_ARCH"; exit 1 ;;
         esac
-        sudo apt-get update -qq
+        bash scripts/ci-apt-update.sh
         sudo apt-get install -y -qq acl fuse3 libfuse3-dev libglib2.0-dev meson ninja-build pkg-config "$qemu_package" qemu-utils
         sshfs_build="$(mktemp -d "$RUNNER_TEMP/porto-sshfs.XXXXXX")"
         trap 'rm -r -- "$sshfs_build"' EXIT

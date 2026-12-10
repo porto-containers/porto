@@ -733,7 +733,10 @@ running siblings instead of spending more time on an already-failed matrix.
 Successful runs still execute every platform, architecture, and validation
 step. Go test invocations stop starting tests after a failure, and Playwright
 stops after its first failed test. Existing cleanup, timeouts, and bounded
-download retries remain in place.
+download retries remain in place. Runner APT index refreshes go through
+`scripts/ci-apt-update.sh`, which runs `apt-get update --error-on=any` with up to
+five attempts, so a mirror hiccup fails or retries at refresh time instead of
+surfacing later as `Unable to locate package`.
 
 **Windows 11 Arm CI rows are deprecated and will be removed.** Hosted
 `windows-11-arm` runners are inherently flaky, so every Windows ARM64 row
