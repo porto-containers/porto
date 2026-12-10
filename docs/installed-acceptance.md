@@ -122,7 +122,7 @@ cross-build on an ARM host or an ARM cross-build on an x64 host "native":
 | --- | --- |
 | Linux AMD64 | `linux-toolchain`, `ubuntu-latest` |
 | Linux ARM64 | `linux-toolchain`, `ubuntu-24.04-arm` |
-| macOS AMD64 | `native-installers`, `macos-26-intel` |
+| macOS AMD64 (deprecated, non-blocking, to be removed) | `native-installers`, `macos-26-intel` |
 | macOS ARM64 | `native-installers`, `macos-latest` |
 | Windows AMD64 | `native-installers`, `windows-2025` |
 | Windows ARM64 | `native-installers`, `windows-11-arm` |

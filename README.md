@@ -42,6 +42,9 @@ Porto runs its own containerd backends rather than proxying another Docker engin
 
 Releases target **macOS, Linux, and Windows** on **x86-64 (`amd64`) and ARM64 (`arm64`)**. Choose the desktop package for a graphical session, or the CLI/web archive for a headless machine.
 
+> [!WARNING]
+> **Intel macOS (`darwin/amd64`) is deprecated, unsupported, and will be removed soon.** Apple dropped Intel support in macOS 27, Homebrew no longer supports Intel macOS (so `brew install qemu` builds from source), and GitHub Actions retires its macOS Intel runners in 2027. Intel macOS builds are still published for now, but CI no longer blocks on them and they receive no fixes. Use an Apple Silicon Mac.
+
 | Platform | Desktop package | Runtime requirements and boundaries |
 | --- | --- | --- |
 | macOS | DMG | Lima is bundled. Install QEMU with `brew install qemu` for snapshot-capable VMs, then restart Porto. |
