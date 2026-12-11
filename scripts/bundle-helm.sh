@@ -29,7 +29,7 @@ asset="helm-v${version}-${goos}-${goarch}.${extension}"
 bash "$script_directory/download-file.sh" "https://get.helm.sh/$asset" "$temporary/$asset" "$checksum"
 node "$script_directory/verify-runtime-checksum.cjs" --verify "$checksum" "$temporary/$asset"
 if [ "$extension" = "zip" ]; then
-  unzip -q "$temporary/$asset" -d "$temporary"
+  bash "$script_directory/extract-zip.sh" "$temporary/$asset" "$temporary"
 else
   tar -xzf "$temporary/$asset" -C "$temporary"
 fi

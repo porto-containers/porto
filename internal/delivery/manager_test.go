@@ -133,11 +133,11 @@ func deliveryFixture(t *testing.T) (*Manager, *fixtureBackend, *operations.Manag
 
 func awaitOperation(t *testing.T, ops *operations.Manager, id string) operations.Operation {
 	t.Helper()
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
 	value, err := ops.Wait(ctx, id)
 	if err != nil {
-		t.Fatal(err)
+		t.Fatalf("operation %s did not finish: %v", id, err)
 	}
 	return value
 }

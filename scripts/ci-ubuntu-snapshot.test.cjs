@@ -222,3 +222,21 @@ test('throttled snapshot responses back off and retry while missing objects fail
     new AbortController().signal), /Snapshot HTTP 404/)
   assert.equal(requests.length, 4)
 })
+
+test('unavailable snapshot responses retry until the attempt budget is spent', async (t) => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'porto-ci-snapshot-outage-'))
+  let requests = 0
+  const server = http.createServer((_request, response) => {
+    requests++
+    response.writeHead(503).end()
+  })
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
+  t.after(() => {
+    server.closeAllConnections()
+    server.close()
+    fs.rmSync(directory, { recursive: true, force: true })
+  })
+  await assert.rejects(downloadFile(`http://127.0.0.1:${server.address().port}/object`, path.join(directory, 'object'),
+    new AbortController().signal, { attempts: 3 }), /Snapshot HTTP 503/)
+  assert.equal(requests, 3)
+})

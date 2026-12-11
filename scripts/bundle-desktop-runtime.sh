@@ -200,7 +200,7 @@ download "https://github.com/wagoodman/dive/releases/download/${dive_version}/${
 verify "$dive_checksum" "$temporary/$dive_asset"
 mkdir -p "$temporary/dive"
 if [ "$dive_extension" = "zip" ]; then
-  unzip -q "$temporary/$dive_asset" "dive.exe" "LICENSE" -d "$temporary/dive"
+  bash "$script_directory/extract-zip.sh" "$temporary/$dive_asset" "$temporary/dive" dive.exe LICENSE
 else
   tar -xzf "$temporary/$dive_asset" -C "$temporary/dive" dive LICENSE
 fi
@@ -248,7 +248,7 @@ download "https://github.com/derailed/k9s/releases/download/${k9s_version}/${k9s
 verify "$(manifest_checksum "$temporary/k9s-checksums.txt" "$k9s_asset")" "$temporary/$k9s_asset"
 mkdir -p "$temporary/k9s"
 if [ "$k9s_extension" = "zip" ]; then
-  unzip -q "$temporary/$k9s_asset" -d "$temporary/k9s"
+  bash "$script_directory/extract-zip.sh" "$temporary/$k9s_asset" "$temporary/k9s"
 else
   tar -xzf "$temporary/$k9s_asset" -C "$temporary/k9s"
 fi
@@ -277,7 +277,7 @@ download "https://github.com/lima-vm/lima/releases/download/${lima_version}/${li
   "$(manifest_checksum "$temporary/lima-checksums.txt" "$lima_asset")"
 verify "$(manifest_checksum "$temporary/lima-checksums.txt" "$lima_asset")" "$temporary/$lima_asset"
 if [ "$lima_extension" = "zip" ]; then
-  unzip -q "$temporary/$lima_asset" -d "$destination/lima"
+  bash "$script_directory/extract-zip.sh" "$temporary/$lima_asset" "$destination/lima"
 else
   tar -xzf "$temporary/$lima_asset" -C "$destination/lima"
 fi

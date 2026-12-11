@@ -46,7 +46,7 @@ bundle() {
   node "$script_directory/verify-runtime-checksum.cjs" --verify "$checksum" "$temporary/$asset"
   mkdir "$temporary/$tool"
   if [ "$extension" = "zip" ]; then
-    unzip -q "$temporary/$asset" "${tool}${suffix}" LICENSE -d "$temporary/$tool"
+    bash "$script_directory/extract-zip.sh" "$temporary/$asset" "$temporary/$tool" "${tool}${suffix}" LICENSE
   else
     tar -xzf "$temporary/$asset" -C "$temporary/$tool" "$tool" LICENSE
   fi

@@ -10,7 +10,6 @@ on:
         options:
           - all
           - ubuntu-26.04-arm
-          - macos-26-intel
           - macos-latest
           - windows-2025
           - windows-11-arm
@@ -36,18 +35,18 @@ jobs:
     name: Emulated runtime (${{ matrix.phase }}, ${{ matrix.os }})
     runs-on: ${{ matrix.os }}
     timeout-minutes: 85
-    # Hosted Windows ARM runners are inherently flaky, and Intel macOS is deprecated and
-    # will be removed (Homebrew dropped it; GitHub retires the runners in 2027); see docs/ci-cd.md.
-    continue-on-error: ${{ matrix.os == 'windows-11-arm' || matrix.os == 'macos-26-intel' }}
+    # Windows 11 Arm rows are deprecated and non-blocking; see docs/ci-cd.md.
+    continue-on-error: ${{ matrix.os == 'windows-11-arm' }}
     strategy:
       fail-fast: true
       matrix:
-        os: ${{ fromJSON(inputs.platform == 'all' && '["ubuntu-26.04-arm","macos-26-intel","macos-latest","windows-2025","windows-11-arm"]' || format('["{0}"]', inputs.platform)) }}
+        os: ${{ fromJSON(inputs.platform == 'all' && '["ubuntu-26.04-arm","macos-latest","windows-2025","windows-11-arm"]' || format('["{0}"]', inputs.platform)) }}
         phase: ${{ fromJSON(inputs.phase == 'all' && '["migration","native","engine"]' || format('["{0}"]', inputs.phase)) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
+      - uses: ./.github/actions/deprecated-runner
       - name: Require ARM64 for the rolling macOS image
         if: matrix.os == 'macos-latest'
         shell: bash

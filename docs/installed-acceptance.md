@@ -122,10 +122,10 @@ cross-build on an ARM host or an ARM cross-build on an x64 host "native":
 | --- | --- |
 | Linux AMD64 | `linux-toolchain`, `ubuntu-latest` |
 | Linux ARM64 | `linux-toolchain`, `ubuntu-24.04-arm` |
-| macOS AMD64 (deprecated, non-blocking, to be removed) | `native-installers`, `macos-26-intel` |
+| macOS AMD64 (deprecated) | none; Intel macOS CI rows were removed |
 | macOS ARM64 | `native-installers`, `macos-latest` |
 | Windows AMD64 | `native-installers`, `windows-2025` |
-| Windows ARM64 | `native-installers`, `windows-11-arm` |
+| Windows ARM64 (deprecated runner, non-blocking, to be removed) | `native-installers`, `windows-11-arm` |
 
 Hosted fixtures explicitly select **Lima/QEMU TCG**, using Lima's supported
 per-user `override.yaml` configuration and QEMU executable selection. The
