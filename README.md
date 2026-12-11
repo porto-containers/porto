@@ -150,6 +150,17 @@ the documented CA/NSS prerequisites. Settings also provides trust, renewal,
 proxy, registry CA and connectivity controls. See [local networking](docs/networking.md)
 for lifecycle, browser limitations, dotted hostnames and direct-IP capabilities.
 
+To reach a project or homelab portal from your other devices, share it on your
+Tailscale tailnet (add `--funnel` only to publish it on the public internet):
+
+```sh
+porto tailscale expose api
+porto tailscale status
+porto tailscale unexpose api
+```
+
+See [Tailscale sharing](docs/tailscale.md) for requirements and port selection.
+
 For an always-available setup, follow the [daily-use guide](docs/daily-use.md) to install Porto in a stable location and start it at login or boot.
 
 ## Use Docker and optional runtimes

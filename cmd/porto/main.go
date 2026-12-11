@@ -165,6 +165,8 @@ func runCommandWithDiagnostics(args []string, diagnostics *logging.Session) erro
 		return killSwitchCmd(db, args[1:])
 	case "sendbox":
 		return sendboxAction(args[1:])
+	case "tailscale", "ts":
+		return tailscaleCmd(db, args[1:])
 	case "kubernetes", "k8s":
 		return kubernetesCmd(args[1:])
 	case "vm", "vms", "machine", "machines":
@@ -789,6 +791,9 @@ Commands:
   porto port <project> <port>
   porto kill-switch status|install|sync|cleanup
   porto sendbox start|stop <project>
+  porto tailscale status
+  porto tailscale expose <project|port> [--https-port 443] [--funnel]
+  porto tailscale unexpose <project|port> | --https-port <port>
   porto etcqlite status|enable|disable|create|start|stop|backup|backups|delete|restore|logs
   porto docker <Docker command> [args...]
   porto ps|run|create|exec|rm|compose|buildx|image|images|network|volume [args...]
