@@ -129,6 +129,26 @@ export type IntegrationStatus = {
   updatedAt: string
 }
 
+export type TailscaleExposure = {
+  httpsPort: number
+  path: string
+  target: string
+  targetPort?: number
+  url: string
+  funnel: boolean
+  project?: string
+}
+
+export type TailscaleStatus = {
+  installed: boolean
+  ready: boolean
+  version?: string
+  backendState?: string
+  dnsName?: string
+  message?: string
+  exposures: TailscaleExposure[]
+}
+
 export type KillSwitchStatus = {
   state: 'disabled' | 'idle' | 'checking' | 'missing' | 'installing' | 'syncing' | 'cleaning' | 'ready' | 'error' | 'unsupported'
   message: string

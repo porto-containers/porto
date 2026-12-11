@@ -17,6 +17,7 @@ porto branch <project> <branch>
 porto port <project> <port>
 porto kill-switch status|install|sync|cleanup
 porto sendbox start|stop <project>
+porto tailscale status|expose|unexpose <project|port>
 porto docker status|containers|images|builds|networks|volumes
 porto docker context-install|activate|deactivate
 porto kubernetes status|contexts|pods|services|nodes

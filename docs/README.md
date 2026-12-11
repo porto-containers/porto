@@ -29,6 +29,7 @@ The root [README](../README.md) explains what Porto offers and provides the shor
 - [Windows development integration](windows-integration.md): selected WSL tooling,
   shared paths, watch policy, native credentials, ConPTY and validation boundaries
 - [Optional integrations](integrations.md) — sql-not-so-lite, KillSwitch, and Sendbox
+- [Tailscale sharing](tailscale.md): publish projects and local portals on your tailnet with `tailscale serve`, or publicly with Funnel
 - [KillSwitch integration](kill-switch.md) — detailed requirements, commands, port ownership, and troubleshooting
 
 ## Product and design

@@ -59,6 +59,7 @@ import (
 	"github.com/porto-containers/porto/internal/sqnsl"
 	"github.com/porto-containers/porto/internal/store"
 	"github.com/porto-containers/porto/internal/syncshares"
+	"github.com/porto-containers/porto/internal/tailscale"
 	"github.com/porto-containers/porto/internal/vm"
 	"github.com/porto-containers/porto/internal/wsl"
 )
@@ -111,6 +112,7 @@ type Server struct {
 	kubeOpGates        map[string]chan struct{}
 	ui                 fs.FS
 	sendbox            sendboxIntegration
+	tailscale          *tailscale.Client
 	compose            composeIntegration
 	setupRunner        projectSetupRunner
 	healthClient       *http.Client
@@ -851,6 +853,7 @@ func (s *Server) routes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/integrations/kill-switch/sync", s.syncKillSwitchNow)
 	mux.HandleFunc("POST /api/integrations/kill-switch/cleanup", s.cleanupWithKillSwitch)
 	mux.HandleFunc("GET /api/integrations/sendbox", s.sendboxStatus)
+	s.tailscaleRoutes(mux)
 	s.etcqliteRoutes(mux)
 	mux.HandleFunc("GET /api/tls", s.tlsStatus)
 	mux.HandleFunc("POST /api/tls/renew", s.renewTLS)

@@ -15,6 +15,7 @@ import { BranchPicker } from '../components/BranchPicker'
 import { Inspector, InspectorTabs } from '../components/Inspector'
 import { StatusLamp } from '../components/StatusLamp'
 import { ResourceInput } from '../components/ResourceInput'
+import { TailscaleShare } from '../components/TailscaleShare'
 import type {
   CleanupResult,
   DockerContainer,
@@ -464,6 +465,8 @@ export function LocalhostIng({
                   />
                 </div>
               </section>
+
+              <TailscaleShare project={project} />
             </div>
 
             <div className="commandStrip">

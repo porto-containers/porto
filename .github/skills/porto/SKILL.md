@@ -131,6 +131,11 @@ porto stop <project>
   read the [discovery rules](https://github.com/porto-containers/porto/blob/main/docs/project-management.md#discovery).
 - `porto branch <project> <branch>` switches the worktree and restarts a running
   project. It refuses dirty worktrees.
+- `porto tailscale expose <project|port>` shares a running service on the
+  user's tailnet through `tailscale serve` and prints its `https://<host>.ts.net`
+  URL; `porto tailscale status` lists exposures and `porto tailscale unexpose
+  <project|port>` removes them. `--funnel` publishes it on the public internet:
+  ask first. See [Tailscale sharing](https://github.com/porto-containers/porto/blob/main/docs/tailscale.md).
 
 ## 5. Containers through Porto's Docker engine
 
@@ -241,7 +246,8 @@ both size limits are in Settings.
 
 - **Ask before anything destructive or global.** Deleting clusters, VMs or
   volumes, `kill` on Compose projects, storage prunes, anything taking
-  `--confirm`, `docker activate`, `https install` and default-context changes
+  `--confirm`, `docker activate`, `https install`, `tailscale expose --funnel`
+  and default-context changes
   affect the user's data or machine-wide settings. Some act immediately with no
   prompt, so explain the effect and let the user decide.
 - **Don't kill Porto's processes by hand.** The daemon owns and tracks its Lima
