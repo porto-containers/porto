@@ -10,6 +10,8 @@ export type Project = {
   command: string
   runCommand?: string
   readinessPath?: string
+  readinessBody?: string
+  stopCommand?: string
   port: number
   pinnedPort: number
   hostname: string
@@ -45,6 +47,8 @@ export type RunConfig = {
   detectedCommand: string
   runCommand: string
   readinessPath: string
+  readinessBody: string
+  stopCommand: string
   restartRequired: boolean
 }
 

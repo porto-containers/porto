@@ -14,7 +14,7 @@ func pointer(value string) *string { return &value }
 func TestApplyPresetBuildsLaunchCommandAndReadiness(t *testing.T) {
 	dir := t.TempDir()
 	model := filepath.Join(dir, "demo model.gguf")
-	project := app.Project{Path: dir, Strategy: "make", Command: "make"}
+	project := app.Project{Path: dir, Strategy: "make", Command: "make", ReadinessBody: "{}", StopCommand: "./old-stop"}
 	quoted, err := shellQuote(runtime.GOOS, model)
 	if err != nil {
 		t.Fatal(err)
@@ -41,6 +41,9 @@ func TestApplyPresetBuildsLaunchCommandAndReadiness(t *testing.T) {
 			if got.ReadinessPath != test.ready {
 				t.Errorf("readiness = %q, want %q", got.ReadinessPath, test.ready)
 			}
+			if got.ReadinessBody != "" || got.StopCommand != "" {
+				t.Errorf("kept the replaced engine's check or stop command: %+v", got)
+			}
 			if got.Command != "make" {
 				t.Errorf("detected command changed to %q", got.Command)
 			}
@@ -53,6 +56,10 @@ func TestApplyKeepsOmittedFieldsAndResetsEmptyOnes(t *testing.T) {
 	got, err := Apply(project, Request{ReadinessPath: pointer("/ready?full=1")})
 	if err != nil || got.RunCommand != "./server" || got.ReadinessPath != "/ready?full=1" {
 		t.Fatalf("partial update = %+v, %v", got, err)
+	}
+	got, err = Apply(got, Request{ReadinessBody: pointer(` {"prompt":"hi"} `), StopCommand: pointer("./stop --now")})
+	if err != nil || got.RunCommand != "./server" || got.ReadinessBody != `{"prompt":"hi"}` || got.StopCommand != "./stop --now" {
+		t.Fatalf("readiness body and stop command = %+v, %v", got, err)
 	}
 	got, err = Apply(project, Request{Command: pointer(""), ReadinessPath: pointer("/")})
 	if err != nil || got.RunCommand != "" || got.ReadinessPath != "" {
@@ -71,6 +78,9 @@ func TestApplyRejectsInvalidConfiguration(t *testing.T) {
 	}{
 		{"compose command", app.Project{Strategy: "compose"}, Request{Command: pointer("./server")}, "Compose file"},
 		{"multiline command", native, Request{Command: pointer("one\ntwo")}, "single line"},
+		{"compose stop command", app.Project{Strategy: "compose"}, Request{StopCommand: pointer("./stop")}, "Compose file"},
+		{"multiline stop command", native, Request{StopCommand: pointer("one\ntwo")}, "stop command must be a single line"},
+		{"readiness body", native, Request{ReadinessBody: pointer("{oops")}, "valid JSON"},
 		{"absolute readiness URL", native, Request{ReadinessPath: pointer("http://example.test/")}, "start with /"},
 		{"readiness with space", native, Request{ReadinessPath: pointer("/a b")}, "no spaces"},
 		{"readiness fragment", native, Request{ReadinessPath: pointer("/a#b")}, "fragment"},

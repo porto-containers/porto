@@ -15,7 +15,7 @@ porto cert path|generate|trust|untrust|status
 porto https install|status|uninstall
 porto branch <project> <branch>
 porto port <project> <port>
-porto run-config <project> [--command <command>] [--ready-path <path>] | --reset
+porto run-config <project> [--command <command>] [--ready-path <path>] [--ready-body <json>] [--stop-command <command>] | --reset
 porto run-config <project> --preset <id> --model <model> [--args <arguments>] [--ready-path <path>]
 porto run-config --list-presets
 porto kill-switch status|install|sync|cleanup
@@ -118,13 +118,15 @@ process stays in that state while its frontend is unavailable and becomes
 
 ### Run configuration
 
-Override the detected launch command or the readiness path when a project does
-not start with its detected command, or does not answer on `/`:
+Override the detected launch command, the readiness check or the way a project
+stops when the defaults do not fit:
 
 ```sh
 porto run-config api                                   # show the current configuration
 porto run-config api --command './bin/api --port $PORT' --ready-path /health
 porto run-config api --ready-path /                    # change only the readiness path
+porto run-config api --ready-path /v1/jobs --ready-body '{"dryRun":true}'
+porto run-config api --stop-command './bin/api shutdown --port $PORT'
 porto run-config api --reset                           # restore detected defaults
 ```
 
@@ -133,13 +135,25 @@ Or expand the project in the dashboard and choose **Edit run configuration**.
 - The command is a single line run by `/bin/sh -c` (`cmd /C` on Windows) in the
   project directory. Porto sets `PORT` and `PORTO_PORT` to the assigned port;
   use single quotes in your shell so `$PORT` reaches Porto unexpanded.
-- Omitted flags keep their current value. Changes apply at the next start.
+- Omitted flags keep their current value. Changes apply at the next start, except
+  the stop command, which applies at the next stop.
 - Overrides survive rescans, and new branch instances copy them. Dependency
   setup and `git pull` still run before the command.
 - Readiness requires HTTP 200 on that path. If it returns 404, the process log
   says so and the project stays `starting`.
-- Compose projects always launch from their Compose file, so only their
-  readiness path can change. Recorded application-delivery definitions keep
+- `--ready-body` sends that JSON with `POST` instead of `GET`. Each attempt may
+  take five minutes, so it can wait for a model to answer. Porto checks the
+  status code, not the response text. Pass an empty value to return to `GET`.
+- `--stop-command` runs in the project directory on `porto stop`, on restart and
+  when the daemon shuts down. It gets `PORT` and `PORTO_PID`, the process ID that
+  Porto launched and, on macOS and Linux, its process group (`-$PORTO_PID`). If it fails, or the project is still running after 30 seconds
+  (5 seconds at daemon shutdown), Porto sends termination signals as usual.
+  `porto kill` skips it. Without a stop command Porto already sends `SIGTERM` to
+  the project's processes and kills them after 5 seconds, so set one only when
+  the project needs something else or more time. Matching by name, as in
+  `pkill -x server`, also stops copies that Porto did not start.
+- Compose projects always launch and stop from their Compose file, so only their
+  readiness check can change. Recorded application-delivery definitions keep
   using their service health checks.
 
 ### AI inference engines
@@ -164,10 +178,22 @@ porto run-config ds4 --preset ds4 --model ~/ai/models/model.gguf \
 porto start ds4 --no-pull
 ```
 
+To launch any engine your own way and wait until the model really answers, skip
+the preset:
+
+```sh
+porto run-config ds4 \
+  --command './ds4-server -m model.gguf --ssd-streaming --host 127.0.0.1 --port $PORT' \
+  --ready-path /v1/chat/completions \
+  --ready-body '{"model":"demo","messages":[{"role":"user","content":"Say hi"}],"max_tokens":500}' \
+  --stop-command 'kill -TERM -- -$PORTO_PID'
+```
+
 Servers listen on `127.0.0.1`. The preset saves a plain command, which you can
 edit afterwards. The CLI checks that a GGUF file exists; from the dashboard, a
 wrong path shows up in the process log when the engine starts. `--args` is appended as shell text, so quote values that
-contain spaces. `--ready-path` overrides the preset's path. Presets apply to
+contain spaces. `--ready-path` overrides the preset's path, and
+applying a preset clears an earlier readiness body and stop command. Presets apply to
 projects Porto has already [discovered](#discovery).
 
 For Compose projects, `porto kill` runs `docker compose down --remove-orphans`. Compose first applies each service's graceful shutdown behavior, then Porto removes running, created, exited, and orphaned containers before reaping the local launcher.

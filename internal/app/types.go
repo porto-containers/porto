@@ -13,6 +13,8 @@ type Project struct {
 	Command           string    `json:"command"`
 	RunCommand        string    `json:"runCommand"`
 	ReadinessPath     string    `json:"readinessPath"`
+	ReadinessBody     string    `json:"readinessBody"`
+	StopCommand       string    `json:"stopCommand"`
 	ComposeFile       string    `json:"-"`
 	Port              int       `json:"port"`
 	PinnedPort        int       `json:"pinnedPort"`

@@ -15,6 +15,8 @@ type runConfigResponse struct {
 	DetectedCommand string `json:"detectedCommand"`
 	RunCommand      string `json:"runCommand"`
 	ReadinessPath   string `json:"readinessPath"`
+	ReadinessBody   string `json:"readinessBody"`
+	StopCommand     string `json:"stopCommand"`
 	RestartRequired bool   `json:"restartRequired"`
 }
 
@@ -42,19 +44,22 @@ func (s *Server) setRunConfig(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	previous := project
 	project, err := runconfig.Apply(project, request)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
-	if err := s.store.SetRunConfig(r.Context(), project.ID, project.RunCommand, project.ReadinessPath); err != nil {
+	if err := s.store.SetRunConfig(r.Context(), project.ID, project); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
 	s.mu.Lock()
 	active := s.running[project.ID] != nil
 	s.mu.Unlock()
-	writeJSON(w, newRunConfigResponse(project, active))
+	// The stop command is read when the project stops, so it never needs a restart.
+	launchChanged := previous.RunCommand != project.RunCommand || previous.ReadinessPath != project.ReadinessPath || previous.ReadinessBody != project.ReadinessBody
+	writeJSON(w, newRunConfigResponse(project, active && launchChanged))
 }
 
 func (s *Server) runConfigProject(w http.ResponseWriter, r *http.Request) (app.Project, bool) {
@@ -73,6 +78,7 @@ func (s *Server) runConfigProject(w http.ResponseWriter, r *http.Request) (app.P
 func newRunConfigResponse(project app.Project, restartRequired bool) runConfigResponse {
 	return runConfigResponse{
 		Project: project.Name, DetectedCommand: project.Command, RunCommand: project.RunCommand,
-		ReadinessPath: runconfig.ReadinessPath(project), RestartRequired: restartRequired,
+		ReadinessPath: runconfig.ReadinessPath(project), ReadinessBody: project.ReadinessBody, StopCommand: project.StopCommand,
+		RestartRequired: restartRequired,
 	}
 }

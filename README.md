@@ -136,7 +136,7 @@ porto stop api
 
 Replace `api` with a project name shown by `porto list`. Startup normally runs `git pull --ff-only`; use `porto start --no-pull api` to skip it. Porto then installs the project's dependencies before launching it; Compose projects rebuild their images without cache, and `--no-cache` forces the same for Make projects that wrap Compose. Setup output appears in the process logs; missing tools or failed installs stop startup. See [dependency setup](docs/project-management.md#dependency-setup) for supported package managers and build steps.
 
-Automatic port assignment starts at `41000`; Compose-published ports are also supported. Porto marks an application ready when its HTTP endpoint returns 200. Change the launch command or readiness path, or pick a preset for AI inference engines such as ds4, llama.cpp, MLX LM and vLLM, with [`porto run-config`](docs/project-management.md#run-configuration). Pin a port with `porto port api 8080`. Running projects are also available at `http://<project>.porto.localhost:37680` without DNS setup.
+Automatic port assignment starts at `41000`; Compose-published ports are also supported. Porto marks an application ready when its HTTP endpoint returns 200. Change the launch command, readiness check or stop command, or pick a preset for AI inference engines such as ds4, llama.cpp, MLX LM and vLLM, with [`porto run-config`](docs/project-management.md#run-configuration). Pin a port with `porto port api 8080`. Running projects are also available at `http://<project>.porto.localhost:37680` without DNS setup.
 
 On macOS, Windows, or a supported systemd Linux host, install trusted portless
 HTTPS once to use `https://<project>.porto.localhost/`:

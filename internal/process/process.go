@@ -26,16 +26,32 @@ type Running struct {
 }
 
 func ShellCommand(ctx context.Context, dir, command string, port int) (*exec.Cmd, io.ReadCloser, io.ReadCloser, error) {
-	shell, flag := "/bin/sh", "-c"
-	if runtime.GOOS == "windows" {
-		shell, flag = "cmd", "/C"
-	}
+	shell, flag := systemShell()
 	cmd, stdout, stderr, err := Command(ctx, dir, shell, flag, command)
 	if err != nil {
 		return nil, nil, nil, err
 	}
-	cmd.Env = append(os.Environ(), "PORT="+itoa(port), "PORTO_PORT="+itoa(port))
+	cmd.Env = portEnvironment(port)
 	return cmd, stdout, stderr, nil
+}
+
+// NewShellCommand is ShellCommand for callers that collect the output themselves.
+func NewShellCommand(ctx context.Context, dir, command string, port int) *exec.Cmd {
+	shell, flag := systemShell()
+	cmd := NewCommand(ctx, dir, shell, flag, command)
+	cmd.Env = portEnvironment(port)
+	return cmd
+}
+
+func systemShell() (string, string) {
+	if runtime.GOOS == "windows" {
+		return "cmd", "/C"
+	}
+	return "/bin/sh", "-c"
+}
+
+func portEnvironment(port int) []string {
+	return append(os.Environ(), "PORT="+itoa(port), "PORTO_PORT="+itoa(port))
 }
 
 func Command(ctx context.Context, dir, name string, args ...string) (*exec.Cmd, io.ReadCloser, io.ReadCloser, error) {

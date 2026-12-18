@@ -818,7 +818,8 @@
 }
 
 .projectRunConfig input,
-.projectRunConfig select {
+.projectRunConfig select,
+.projectRunConfig textarea {
   width: 100%;
   min-width: 0;
 }

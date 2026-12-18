@@ -1,7 +1,8 @@
-// Package runconfig resolves per-project launch commands, readiness paths and inference engine presets.
+// Package runconfig resolves per-project launch and stop commands, readiness checks and inference engine presets.
 package runconfig
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/url"
@@ -19,6 +20,7 @@ const (
 	DefaultReadinessPath = "/"
 	maxCommandLength     = 8192
 	maxPathLength        = 2048
+	maxBodyLength        = 32 * 1024
 
 	ModelFile      = "file"
 	ModelReference = "reference"
@@ -64,6 +66,8 @@ var presets = []Preset{
 type Request struct {
 	Command       *string `json:"command,omitempty"`
 	ReadinessPath *string `json:"readinessPath,omitempty"`
+	ReadinessBody *string `json:"readinessBody,omitempty"`
+	StopCommand   *string `json:"stopCommand,omitempty"`
 	Preset        string  `json:"preset,omitempty"`
 	Model         string  `json:"model,omitempty"`
 	Arguments     string  `json:"arguments,omitempty"`
@@ -97,6 +101,8 @@ func Apply(project app.Project, request Request) (app.Project, error) {
 			return project, err
 		}
 		project.RunCommand, project.ReadinessPath = command, readinessPath
+		// These belong to the engine the preset replaces.
+		project.ReadinessBody, project.StopCommand = "", ""
 	} else if request.Model != "" || request.Arguments != "" {
 		return project, errors.New("model and arguments require a preset")
 	}
@@ -106,18 +112,28 @@ func Apply(project app.Project, request Request) (app.Project, error) {
 	if request.ReadinessPath != nil {
 		project.ReadinessPath = strings.TrimSpace(*request.ReadinessPath)
 	}
+	if request.ReadinessBody != nil {
+		project.ReadinessBody = strings.TrimSpace(*request.ReadinessBody)
+	}
+	if request.StopCommand != nil {
+		project.StopCommand = strings.TrimSpace(*request.StopCommand)
+	}
 	if project.ReadinessPath == DefaultReadinessPath {
 		project.ReadinessPath = ""
 	}
-	if project.RunCommand != "" {
-		if project.Strategy == "compose" {
-			return project, errors.New("Compose projects launch from their Compose file; only the readiness path can be changed")
-		}
-		if err := validateCommand(project.RunCommand); err != nil {
-			return project, err
-		}
+	if project.Strategy == "compose" && (project.RunCommand != "" || project.StopCommand != "") {
+		return project, errors.New("Compose projects launch and stop from their Compose file; only the readiness check can be changed")
 	}
-	return project, validateReadinessPath(project.ReadinessPath)
+	if err := validateCommand("run", project.RunCommand); err != nil {
+		return project, err
+	}
+	if err := validateCommand("stop", project.StopCommand); err != nil {
+		return project, err
+	}
+	if err := validateReadinessPath(project.ReadinessPath); err != nil {
+		return project, err
+	}
+	return project, validateReadinessBody(project.ReadinessBody)
 }
 
 func resolvePreset(project app.Project, request Request) (string, string, error) {
@@ -165,12 +181,12 @@ func resolveModel(projectPath string, preset Preset, model string) (string, erro
 	return model, nil
 }
 
-func validateCommand(command string) error {
+func validateCommand(kind, command string) error {
 	if len(command) > maxCommandLength {
-		return fmt.Errorf("run command must be at most %d bytes", maxCommandLength)
+		return fmt.Errorf("%s command must be at most %d bytes", kind, maxCommandLength)
 	}
 	if strings.ContainsFunc(command, unicode.IsControl) {
-		return errors.New("run command must be a single line without control characters")
+		return fmt.Errorf("%s command must be a single line without control characters", kind)
 	}
 	return nil
 }
@@ -191,6 +207,19 @@ func validateReadinessPath(path string) error {
 	}
 	if parsed.Host != "" || strings.Contains(path, "#") {
 		return errors.New("readiness path must not contain a host or fragment")
+	}
+	return nil
+}
+
+func validateReadinessBody(body string) error {
+	if body == "" {
+		return nil
+	}
+	if len(body) > maxBodyLength {
+		return fmt.Errorf("readiness body must be at most %d bytes", maxBodyLength)
+	}
+	if !json.Valid([]byte(body)) {
+		return errors.New("readiness body must be valid JSON")
 	}
 	return nil
 }

@@ -12,7 +12,7 @@ import (
 	"github.com/porto-containers/porto/internal/runconfig"
 )
 
-const runConfigUsage = "usage: porto run-config <project> [--command <command>] [--ready-path <path>] [--preset <id> --model <model> [--args <arguments>]] [--reset] | --list-presets"
+const runConfigUsage = "usage: porto run-config <project> [--command <command>] [--ready-path <path>] [--ready-body <json>] [--stop-command <command>] [--preset <id> --model <model> [--args <arguments>]] [--reset] | --list-presets"
 
 func runConfigCmd(args []string) error {
 	project, request, listPresets, err := parseRunConfigArgs(args)
@@ -37,10 +37,12 @@ func parseRunConfigArgs(args []string) (string, *runconfig.Request, bool, error)
 	fs := flag.NewFlagSet("run-config", flag.ContinueOnError)
 	command := fs.String("command", "", "shell command that replaces the detected one; empty restores it")
 	readyPath := fs.String("ready-path", "", "HTTP path that must return 200; empty restores /")
+	readyBody := fs.String("ready-body", "", "JSON sent with POST as the readiness check; empty restores GET")
+	stopCommand := fs.String("stop-command", "", "shell command that stops the project; empty restores termination signals")
 	preset := fs.String("preset", "", "inference engine preset")
 	model := fs.String("model", "", "model file, directory or ID for the preset")
 	arguments := fs.String("args", "", "extra shell arguments for the preset")
-	reset := fs.Bool("reset", false, "restore the detected command and / readiness")
+	reset := fs.Bool("reset", false, "restore the detected command, / readiness and termination signals")
 	listPresets := fs.Bool("list-presets", false, "list inference engine presets")
 	if err := parseInterspersed(fs, args, map[string]bool{"reset": true, "list-presets": true, "h": true, "help": true}); err != nil {
 		return "", nil, false, err
@@ -65,7 +67,7 @@ func parseRunConfigArgs(args []string) (string, *runconfig.Request, bool, error)
 			return "", nil, false, errors.New("--reset cannot be combined with other run-config flags")
 		}
 		empty := ""
-		return project, &runconfig.Request{Command: &empty, ReadinessPath: &empty}, false, nil
+		return project, &runconfig.Request{Command: &empty, ReadinessPath: &empty, ReadinessBody: &empty, StopCommand: &empty}, false, nil
 	}
 	if set["preset"] && *preset == "" {
 		return "", nil, false, errors.New("--preset requires an ID; see porto run-config --list-presets")
@@ -79,6 +81,12 @@ func parseRunConfigArgs(args []string) (string, *runconfig.Request, bool, error)
 	}
 	if set["ready-path"] {
 		request.ReadinessPath = readyPath
+	}
+	if set["ready-body"] {
+		request.ReadinessBody = readyBody
+	}
+	if set["stop-command"] {
+		request.StopCommand = stopCommand
 	}
 	if *model != "" {
 		resolved, err := localModel(*preset, *model)

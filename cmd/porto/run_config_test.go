@@ -22,7 +22,11 @@ func TestParseRunConfigArgs(t *testing.T) {
 	if _, request, _, err = parseRunConfigArgs([]string{"engine", "--ready-path", "/health"}); err != nil || request.Command != nil || *request.ReadinessPath != "/health" {
 		t.Fatalf("readiness only = %+v %v", request, err)
 	}
-	if _, request, _, err = parseRunConfigArgs([]string{"--reset", "engine"}); err != nil || *request.Command != "" || *request.ReadinessPath != "" {
+	if _, request, _, err = parseRunConfigArgs([]string{"engine", "--ready-body", `{"a":1}`, "--stop-command", "./stop -x"}); err != nil ||
+		*request.ReadinessBody != `{"a":1}` || *request.StopCommand != "./stop -x" || request.Command != nil || request.ReadinessPath != nil {
+		t.Fatalf("readiness body and stop command = %+v %v", request, err)
+	}
+	if _, request, _, err = parseRunConfigArgs([]string{"--reset", "engine"}); err != nil || *request.Command != "" || *request.ReadinessPath != "" || *request.ReadinessBody != "" || *request.StopCommand != "" {
 		t.Fatalf("reset = %+v %v", request, err)
 	}
 	if _, _, list, err := parseRunConfigArgs([]string{"--list-presets"}); err != nil || !list {

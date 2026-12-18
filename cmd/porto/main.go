@@ -791,7 +791,7 @@ Commands:
   porto wsl status|list|enable|disable|apply-mounts
   porto branch <project> <branch>
   porto port <project> <port>
-  porto run-config <project> [--command <command>] [--ready-path <path>] | --reset
+  porto run-config <project> [--command <command>] [--ready-path <path>] [--ready-body <json>] [--stop-command <command>] | --reset
   porto run-config <project> --preset <id> --model <model> [--args <arguments>] [--ready-path <path>]
   porto run-config --list-presets
   porto kill-switch status|install|sync|cleanup

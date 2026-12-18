@@ -124,6 +124,8 @@ porto stop <project>
   the app fails. Check `porto logs` before reporting success.
 - If the detected command is wrong or the app doesn't serve `/`, use
   `porto run-config <project> --command '<command using $PORT>' --ready-path /health`.
+  Add `--ready-body '<json>'` to check with POST, or `--stop-command '<command>'`
+  to replace the default termination signals.
   For model servers use `--preset ds4|llama.cpp|mlx-lm|vllm --model <model>
   [--args '<flags>']`. No flags shows the configuration; `--reset` restores it.
 - Ports are auto-assigned from `41000`; pin one with `porto port <project> 8080`.

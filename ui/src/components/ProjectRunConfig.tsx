@@ -13,6 +13,8 @@ export function ProjectRunConfig({ project, onSaved }: { project: Project; onSav
   const [presetID, setPresetID] = useState(CUSTOM)
   const [command, setCommand] = useState('')
   const [readinessPath, setReadinessPath] = useState('')
+  const [readinessBody, setReadinessBody] = useState('')
+  const [stopCommand, setStopCommand] = useState('')
   const [model, setModel] = useState('')
   const [extraArguments, setExtraArguments] = useState('')
   const { data } = usePolledResource<RunPreset[]>(
@@ -24,21 +26,26 @@ export function ProjectRunConfig({ project, onSaved }: { project: Project; onSav
   const presets = data ?? []
   const preset = presets.find((candidate) => candidate.id === presetID)
   const composeProject = project.strategy === 'compose'
-  const customized = Boolean(project.runCommand || project.readinessPath)
+  const customized = Boolean(project.runCommand || project.readinessPath || project.readinessBody || project.stopCommand)
   const headingID = `run-config-${project.id}`
 
   function edit() {
     setPresetID(CUSTOM)
     setCommand(project.runCommand ?? '')
     setReadinessPath(project.readinessPath || '/')
+    setReadinessBody(project.readinessBody ?? '')
+    setStopCommand(project.stopCommand ?? '')
     setModel('')
     setExtraArguments('')
     setEditing(true)
   }
 
   function selectPreset(id: string) {
+    const selected = presets.find((candidate) => candidate.id === id)
     setPresetID(id)
-    setReadinessPath(presets.find((candidate) => candidate.id === id)?.readinessPath ?? (project.readinessPath || '/'))
+    setReadinessPath(selected?.readinessPath ?? (project.readinessPath || '/'))
+    setReadinessBody(selected ? '' : project.readinessBody ?? '')
+    setStopCommand(selected ? '' : project.stopCommand ?? '')
   }
 
   async function save(body: Record<string, string>) {
@@ -57,8 +64,9 @@ export function ProjectRunConfig({ project, onSaved }: { project: Project; onSav
 
   function submit(event: FormEvent) {
     event.preventDefault()
-    if (preset) void save({ preset: preset.id, model, arguments: extraArguments, readinessPath })
-    else void save(composeProject ? { readinessPath } : { command, readinessPath })
+    const readiness = { readinessPath, readinessBody }
+    if (preset) void save({ preset: preset.id, model, arguments: extraArguments, ...readiness, stopCommand })
+    else void save(composeProject ? readiness : { command, ...readiness, stopCommand })
   }
 
   return (
@@ -67,12 +75,13 @@ export function ProjectRunConfig({ project, onSaved }: { project: Project; onSav
       {!editing ? (
         <>
           <p>
-            {project.runCommand ? 'Custom command' : 'Detected command'}. Ready when <code>{project.readinessPath || '/'}</code> returns HTTP 200.
+            {project.runCommand ? 'Custom command' : 'Detected command'}. Ready when <code>{project.readinessBody ? 'POST ' : ''}{project.readinessPath || '/'}</code> returns HTTP 200.
+            {project.stopCommand && <> Stops with <code>{project.stopCommand}</code>.</>}
           </p>
           <div className="runConfigActions">
             <button type="button" disabled={busy} onClick={edit}>Edit run configuration</button>
             {customized && (
-              <button type="button" disabled={busy} onClick={() => save({ command: '', readinessPath: '' })}>Restore detected defaults</button>
+              <button type="button" disabled={busy} onClick={() => save({ command: '', readinessPath: '', readinessBody: '', stopCommand: '' })}>Restore detected defaults</button>
             )}
           </div>
         </>
@@ -111,6 +120,16 @@ export function ProjectRunConfig({ project, onSaved }: { project: Project; onSav
             Readiness path
             <input required value={readinessPath} placeholder="/" disabled={busy} onChange={(event) => setReadinessPath(event.target.value)} />
           </label>
+          <label>
+            Readiness JSON body (optional, sent with POST)
+            <textarea rows={3} spellCheck={false} value={readinessBody} disabled={busy} onChange={(event) => setReadinessBody(event.target.value)} />
+          </label>
+          {!composeProject && (
+            <label>
+              Stop command (optional)
+              <input value={stopCommand} placeholder="Termination signals" disabled={busy} onChange={(event) => setStopCommand(event.target.value)} />
+            </label>
+          )}
           <div className="runConfigActions">
             <button type="submit" disabled={busy}>Save run configuration</button>
             <button type="button" disabled={busy} onClick={() => setEditing(false)}>Cancel</button>

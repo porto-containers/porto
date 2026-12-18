@@ -604,7 +604,7 @@ func TestOpenAddsRunConfigToExistingDatabase(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, column := range []string{"run_command", "readiness_path"} {
+	for _, column := range []string{"run_command", "readiness_path", "readiness_body", "stop_command"} {
 		if _, err := st.db.Exec("ALTER TABLE projects DROP COLUMN " + column); err != nil {
 			t.Fatal(err)
 		}
@@ -621,13 +621,13 @@ func TestOpenAddsRunConfigToExistingDatabase(t *testing.T) {
 			t.Fatal(err)
 		}
 		if attempt == 0 {
-			if got.RunCommand != "" || got.ReadinessPath != "" {
+			if got.RunCommand != "" || got.ReadinessPath != "" || got.ReadinessBody != "" || got.StopCommand != "" {
 				t.Fatalf("migrated defaults = %+v", got)
 			}
-			if err := st.SetRunConfig(context.Background(), id, "./server", "/health"); err != nil {
+			if err := st.SetRunConfig(context.Background(), id, app.Project{RunCommand: "./server", ReadinessPath: "/health", ReadinessBody: "{}", StopCommand: "./stop"}); err != nil {
 				t.Fatal(err)
 			}
-		} else if got.RunCommand != "./server" || got.ReadinessPath != "/health" {
+		} else if got.RunCommand != "./server" || got.ReadinessPath != "/health" || got.ReadinessBody != "{}" || got.StopCommand != "./stop" {
 			t.Fatalf("reopened configuration = %+v", got)
 		}
 		if err := st.Close(); err != nil {

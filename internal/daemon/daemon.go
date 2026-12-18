@@ -197,6 +197,7 @@ type projectProcess struct {
 	stopping    bool
 	cancelSetup context.CancelFunc
 	setupDone   chan struct{}
+	cancelReady context.CancelFunc
 }
 
 type sendboxIntegration interface {
@@ -1727,15 +1728,7 @@ func (s *Server) launchProject(ctx context.Context, p app.Project, running *proj
 	if err != nil {
 		return err
 	}
-	cmd.Env = projectsetup.RuntimeEnvironment(p, cmd.Env)
-	if projectUsesCompose(p) {
-		cmd.Env = process.WithEnvironment(
-			cmd.Env,
-			"DOCKER_HOST="+portodocker.EndpointURL(s.dockerSocket),
-			"DOCKER_CONTEXT=",
-			"COMPOSE_PROJECT_NAME="+compose.ProjectName(p),
-		)
-	}
+	cmd.Env = s.projectEnvironment(p, cmd.Env)
 	if err := cmd.Start(); err != nil {
 		_ = stdout.Close()
 		_ = stderr.Close()
@@ -1759,12 +1752,27 @@ func (s *Server) launchProject(ctx context.Context, p app.Project, running *proj
 			go s.waitForDeliveryReady(running.project, running)
 		}
 	} else {
-		go s.waitForProjectReady(running.project, running, port)
+		readyContext, cancelReady := context.WithCancel(context.Background())
+		running.cancelReady = cancelReady
+		go s.waitForProjectReady(readyContext, running.project, running, port)
 	}
 	return nil
 }
 
-func (s *Server) waitForProjectReady(project app.Project, running *projectProcess, assignedPort int) {
+func (s *Server) projectEnvironment(p app.Project, environment []string) []string {
+	environment = projectsetup.RuntimeEnvironment(p, environment)
+	if !projectUsesCompose(p) {
+		return environment
+	}
+	return process.WithEnvironment(
+		environment,
+		"DOCKER_HOST="+portodocker.EndpointURL(s.dockerSocket),
+		"DOCKER_CONTEXT=",
+		"COMPOSE_PROJECT_NAME="+compose.ProjectName(p),
+	)
+}
+
+func (s *Server) waitForProjectReady(ctx context.Context, project app.Project, running *projectProcess, assignedPort int) {
 	ticker := time.NewTicker(s.readinessDelay)
 	defer ticker.Stop()
 	candidatePorts := []int{assignedPort}
@@ -1775,6 +1783,8 @@ func (s *Server) waitForProjectReady(project app.Project, running *projectProces
 
 	for {
 		select {
+		case <-ctx.Done():
+			return
 		case <-running.done:
 			return
 		case <-ticker.C:
@@ -1796,19 +1806,18 @@ func (s *Server) waitForProjectReady(project app.Project, running *projectProces
 
 		readyPort := 0
 		for _, candidatePort := range candidatePorts {
-			response, err := s.healthClient.Get(fmt.Sprintf("http://127.0.0.1:%d%s", candidatePort, readinessPath))
+			status, err := s.checkReadiness(ctx, candidatePort, readinessPath, project.ReadinessBody)
 			if err != nil {
 				continue
 			}
-			_, _ = io.Copy(io.Discard, response.Body)
-			_ = response.Body.Close()
-			if response.StatusCode == http.StatusOK {
+			if status == http.StatusOK {
 				readyPort = candidatePort
 				break
 			}
-			if response.StatusCode == http.StatusNotFound && !readinessHintLogged {
+			rejected := status == http.StatusNotFound || (project.ReadinessBody != "" && status >= 400 && status < 500)
+			if rejected && !readinessHintLogged {
 				readinessHintLogged = true
-				hint := fmt.Sprintf("Readiness check %s returned HTTP 404 on port %d; waiting for HTTP 200. Set another path with porto run-config %d --ready-path <path>.", readinessPath, candidatePort, project.ID)
+				hint := fmt.Sprintf("Readiness check %s returned HTTP %d on port %d; waiting for HTTP 200. Change the check with porto run-config %d --ready-path <path> [--ready-body <json>].", readinessPath, status, candidatePort, project.ID)
 				if err := s.store.AddLog(context.Background(), project.ID, "system", hint); err != nil {
 					log.Printf("store readiness hint for %s: %v", project.Name, err)
 				}
@@ -1892,6 +1901,9 @@ func (s *Server) waitForProject(project app.Project, running *projectProcess) {
 		delete(s.running, project.ID)
 		delete(s.composePorts, project.ID)
 	}
+	if running.cancelReady != nil {
+		running.cancelReady()
+	}
 	s.mu.Unlock()
 
 	if current && err != nil && !expectedStop {
@@ -1937,6 +1949,10 @@ func (s *Server) stopProject(ctx context.Context, name string, force bool) (app.
 	target := p
 	if running != nil {
 		running.stopping = true
+		if running.cancelReady != nil {
+			// An in-flight readiness request could hold up a graceful shutdown.
+			running.cancelReady()
+		}
 		if running.project.ID != 0 {
 			target = running.project
 		}
@@ -1971,7 +1987,7 @@ func (s *Server) stopProject(ctx context.Context, name string, force bool) (app.
 		if force {
 			err = forceStopProjectProcess(running)
 		} else {
-			err = stopProjectProcess(running)
+			err = s.stopProjectGracefully(ctx, p, running)
 		}
 		if err != nil {
 			return p, err
@@ -2276,7 +2292,7 @@ func (s *Server) createInstance(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, fmt.Sprintf("store branch instance: %v", errors.Join(err, cleanupErr)), http.StatusInternalServerError)
 		return
 	}
-	if err := s.store.SetRunConfig(r.Context(), id, source.RunCommand, source.ReadinessPath); err != nil {
+	if err := s.store.SetRunConfig(r.Context(), id, source); err != nil {
 		cleanupErr := s.rollbackInstance(r.Context(), source.Path, worktreePath, id)
 		http.Error(w, fmt.Sprintf("store branch instance run configuration: %v", errors.Join(err, cleanupErr)), http.StatusInternalServerError)
 		return
