@@ -122,6 +122,10 @@ porto stop <project>
 - A project stays `starting` through dependency setup until
   `http://127.0.0.1:<port>/` returns HTTP 200, and becomes `crashed` if setup or
   the app fails. Check `porto logs` before reporting success.
+- If the detected command is wrong or the app doesn't serve `/`, use
+  `porto run-config <project> --command '<command using $PORT>' --ready-path /health`.
+  For model servers use `--preset ds4|llama.cpp|mlx-lm|vllm --model <model>
+  [--args '<flags>']`. No flags shows the configuration; `--reset` restores it.
 - Ports are auto-assigned from `41000`; pin one with `porto port <project> 8080`.
   A running project is also routed at `http://<project>.porto.localhost:37680`.
 - `stop` is graceful. `kill` is forceful, and for Compose projects it runs

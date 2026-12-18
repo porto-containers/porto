@@ -593,3 +593,45 @@ func TestPruneLogsBeforeDeletesOnlyOlderLines(t *testing.T) {
 		t.Fatalf("kept lines = %v", kept)
 	}
 }
+
+func TestOpenAddsRunConfigToExistingDatabase(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "porto.db")
+	st, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	id, err := st.UpsertProject(context.Background(), app.Project{Name: "engine", Path: t.TempDir(), Strategy: "make", Command: "make"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, column := range []string{"run_command", "readiness_path"} {
+		if _, err := st.db.Exec("ALTER TABLE projects DROP COLUMN " + column); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := st.Close(); err != nil {
+		t.Fatal(err)
+	}
+	for attempt := range 2 {
+		if st, err = Open(path); err != nil {
+			t.Fatal(err)
+		}
+		got, err := st.GetProjectByID(context.Background(), id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if attempt == 0 {
+			if got.RunCommand != "" || got.ReadinessPath != "" {
+				t.Fatalf("migrated defaults = %+v", got)
+			}
+			if err := st.SetRunConfig(context.Background(), id, "./server", "/health"); err != nil {
+				t.Fatal(err)
+			}
+		} else if got.RunCommand != "./server" || got.ReadinessPath != "/health" {
+			t.Fatalf("reopened configuration = %+v", got)
+		}
+		if err := st.Close(); err != nil {
+			t.Fatal(err)
+		}
+	}
+}

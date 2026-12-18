@@ -15,6 +15,9 @@ porto cert path|generate|trust|untrust|status
 porto https install|status|uninstall
 porto branch <project> <branch>
 porto port <project> <port>
+porto run-config <project> [--command <command>] [--ready-path <path>] | --reset
+porto run-config <project> --preset <id> --model <model> [--args <arguments>] [--ready-path <path>]
+porto run-config --list-presets
 porto kill-switch status|install|sync|cleanup
 porto sendbox start|stop <project>
 porto tailscale status|expose|unexpose <project|port>
@@ -108,9 +111,63 @@ do not leave new pending index locks behind.
 Automatic port assignment begins at `41000` and avoids collisions. Use `porto port <project> <port>` to pin a port. Compose projects that publish fixed host ports use the responsive published port instead, including projects that wrap Compose commands in Make targets.
 
 From dependency setup onward, a project remains `starting` until its application
-is launched and `http://127.0.0.1:<assigned-port>/` returns HTTP 200. A live
+is launched and `http://127.0.0.1:<assigned-port>/` returns HTTP 200, or the
+configured [readiness path](#run-configuration) does. A live
 process stays in that state while its frontend is unavailable and becomes
 `crashed` if it exits before readiness succeeds.
+
+### Run configuration
+
+Override the detected launch command or the readiness path when a project does
+not start with its detected command, or does not answer on `/`:
+
+```sh
+porto run-config api                                   # show the current configuration
+porto run-config api --command './bin/api --port $PORT' --ready-path /health
+porto run-config api --ready-path /                    # change only the readiness path
+porto run-config api --reset                           # restore detected defaults
+```
+
+Or expand the project in the dashboard and choose **Edit run configuration**.
+
+- The command is a single line run by `/bin/sh -c` (`cmd /C` on Windows) in the
+  project directory. Porto sets `PORT` and `PORTO_PORT` to the assigned port;
+  use single quotes in your shell so `$PORT` reaches Porto unexpanded.
+- Omitted flags keep their current value. Changes apply at the next start.
+- Overrides survive rescans, and new branch instances copy them. Dependency
+  setup and `git pull` still run before the command.
+- Readiness requires HTTP 200 on that path. If it returns 404, the process log
+  says so and the project stays `starting`.
+- Compose projects always launch from their Compose file, so only their
+  readiness path can change. Recorded application-delivery definitions keep
+  using their service health checks.
+
+### AI inference engines
+
+Presets build the command and readiness path for a local model server. The
+engine must already be installed or built; Porto does not download engines or
+models.
+
+| Preset | Launches | Model | Readiness path |
+| --- | --- | --- | --- |
+| `ds4` | `./ds4-server` in a built [ds4](https://github.com/antirez/ds4) checkout | GGUF file | `/v1/models` |
+| `llama.cpp` | `llama-server` | GGUF file | `/health` |
+| `mlx-lm` | `mlx_lm.server` | Hugging Face ID or local directory | `/health` |
+| `vllm` | `vllm serve` | Hugging Face ID or local directory | `/health` |
+
+For example, to run ds4 with a DeepSeek model larger than memory:
+
+```sh
+porto scan ~/ai/ds4
+porto run-config ds4 --preset ds4 --model ~/ai/models/model.gguf \
+  --args '--ssd-streaming --ctx 32768'
+porto start ds4 --no-pull
+```
+
+Servers listen on `127.0.0.1`. The preset saves a plain command, which you can
+edit afterwards. `--args` is appended as shell text, so quote values that
+contain spaces. `--ready-path` overrides the preset's path. Presets apply to
+projects Porto has already [discovered](#discovery).
 
 For Compose projects, `porto kill` runs `docker compose down --remove-orphans`. Compose first applies each service's graceful shutdown behavior, then Porto removes running, created, exited, and orphaned containers before reaping the local launcher.
 

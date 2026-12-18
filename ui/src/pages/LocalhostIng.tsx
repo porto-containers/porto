@@ -13,6 +13,7 @@ import { useMessages } from '../useMessages'
 import { ActionButton } from '../components/ActionButton'
 import { BranchPicker } from '../components/BranchPicker'
 import { Inspector, InspectorTabs } from '../components/Inspector'
+import { ProjectRunConfig } from '../components/ProjectRunConfig'
 import { StatusLamp } from '../components/StatusLamp'
 import { ResourceInput } from '../components/ResourceInput'
 import { TailscaleShare } from '../components/TailscaleShare'
@@ -466,12 +467,13 @@ export function LocalhostIng({
                 </div>
               </section>
 
+              <ProjectRunConfig key={project.id} project={project} onSaved={reload} />
               <TailscaleShare project={project} />
             </div>
 
             <div className="commandStrip">
               <span>Launch command</span>
-              <code>{project.command}</code>
+              <code>{project.runCommand || project.command}</code>
             </div>
 
             <div className="maintenanceBar">

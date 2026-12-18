@@ -78,6 +78,8 @@ CREATE TABLE IF NOT EXISTS projects (
  path TEXT NOT NULL UNIQUE,
  strategy TEXT NOT NULL,
  command TEXT NOT NULL,
+ run_command TEXT NOT NULL DEFAULT '',
+ readiness_path TEXT NOT NULL DEFAULT '',
  port INTEGER DEFAULT 0,
  pinned_port INTEGER DEFAULT 0,
  hostname TEXT DEFAULT '',
@@ -232,6 +234,8 @@ CREATE TABLE IF NOT EXISTS registries (
 		return err
 	}
 	for name, definition := range map[string]string{
+		"run_command":      "TEXT NOT NULL DEFAULT ''",
+		"readiness_path":   "TEXT NOT NULL DEFAULT ''",
 		"base_hostname":    "TEXT NOT NULL DEFAULT ''",
 		"source_path":      "TEXT NOT NULL DEFAULT ''",
 		"managed_instance": "INTEGER NOT NULL DEFAULT 0",
@@ -294,7 +298,7 @@ hostname=CASE WHEN projects.hostname='' OR projects.hostname=? THEN excluded.hos
 }
 
 func (s *Store) ListProjects(ctx context.Context) ([]app.Project, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT id,name,path,strategy,command,port,pinned_port,hostname,base_hostname,source_path,managed_instance,instance_branch,pid,status,auto_start,last_started,updated_at FROM projects ORDER BY name,managed_instance,instance_branch`)
+	rows, err := s.db.QueryContext(ctx, `SELECT `+projectColumns+` FROM projects ORDER BY name,managed_instance,instance_branch`)
 	if err != nil {
 		return nil, err
 	}
@@ -311,22 +315,22 @@ func (s *Store) ListProjects(ctx context.Context) ([]app.Project, error) {
 }
 
 func (s *Store) GetProject(ctx context.Context, name string) (app.Project, error) {
-	row := s.db.QueryRowContext(ctx, `SELECT id,name,path,strategy,command,port,pinned_port,hostname,base_hostname,source_path,managed_instance,instance_branch,pid,status,auto_start,last_started,updated_at FROM projects WHERE name=? OR id=CAST(? AS INTEGER) ORDER BY CASE WHEN id=CAST(? AS INTEGER) THEN 0 ELSE 1 END LIMIT 1`, name, name, name)
+	row := s.db.QueryRowContext(ctx, `SELECT `+projectColumns+` FROM projects WHERE name=? OR id=CAST(? AS INTEGER) ORDER BY CASE WHEN id=CAST(? AS INTEGER) THEN 0 ELSE 1 END LIMIT 1`, name, name, name)
 	return scanProject(row)
 }
 
 func (s *Store) GetProjectByID(ctx context.Context, id int64) (app.Project, error) {
-	row := s.db.QueryRowContext(ctx, `SELECT id,name,path,strategy,command,port,pinned_port,hostname,base_hostname,source_path,managed_instance,instance_branch,pid,status,auto_start,last_started,updated_at FROM projects WHERE id=?`, id)
+	row := s.db.QueryRowContext(ctx, `SELECT `+projectColumns+` FROM projects WHERE id=?`, id)
 	return scanProject(row)
 }
 
 func (s *Store) GetProjectByPath(ctx context.Context, path string) (app.Project, error) {
-	row := s.db.QueryRowContext(ctx, `SELECT id,name,path,strategy,command,port,pinned_port,hostname,base_hostname,source_path,managed_instance,instance_branch,pid,status,auto_start,last_started,updated_at FROM projects WHERE path=?`, canonicalProjectPath(path))
+	row := s.db.QueryRowContext(ctx, `SELECT `+projectColumns+` FROM projects WHERE path=?`, canonicalProjectPath(path))
 	return scanProject(row)
 }
 
 func (s *Store) GetProjectByHostname(ctx context.Context, hostname string) (app.Project, error) {
-	row := s.db.QueryRowContext(ctx, `SELECT id,name,path,strategy,command,port,pinned_port,hostname,base_hostname,source_path,managed_instance,instance_branch,pid,status,auto_start,last_started,updated_at FROM projects WHERE hostname=?`, hostname)
+	row := s.db.QueryRowContext(ctx, `SELECT `+projectColumns+` FROM projects WHERE hostname=?`, hostname)
 	return scanProject(row)
 }
 
@@ -495,6 +499,22 @@ func (s *Store) SetRuntime(ctx context.Context, id int64, status string, pid, po
 func (s *Store) SetPinnedPort(ctx context.Context, name string, port int) error {
 	_, err := s.db.ExecContext(ctx, `UPDATE projects SET pinned_port=?, port=CASE WHEN status='running' THEN port ELSE ? END, updated_at=? WHERE name=? OR id=CAST(? AS INTEGER)`, port, port, time.Now().UTC().Format(time.RFC3339Nano), name, name)
 	return err
+}
+
+// SetRunConfig stores launch overrides; empty values restore the detected command and "/" readiness.
+func (s *Store) SetRunConfig(ctx context.Context, id int64, command, readinessPath string) error {
+	result, err := s.db.ExecContext(ctx, `UPDATE projects SET run_command=?, readiness_path=?, updated_at=? WHERE id=?`, command, readinessPath, time.Now().UTC().Format(time.RFC3339Nano), id)
+	if err != nil {
+		return err
+	}
+	changed, err := result.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if changed == 0 {
+		return sql.ErrNoRows
+	}
+	return nil
 }
 
 func (s *Store) SetHostname(ctx context.Context, name, host string) error {
@@ -1038,13 +1058,15 @@ func (s *Store) ClearLogs(ctx context.Context, id int64, stream string) (int64, 
 	return result.RowsAffected()
 }
 
+const projectColumns = `id,name,path,strategy,command,run_command,readiness_path,port,pinned_port,hostname,base_hostname,source_path,managed_instance,instance_branch,pid,status,auto_start,last_started,updated_at`
+
 type scanner interface{ Scan(dest ...any) error }
 
 func scanProject(row scanner) (app.Project, error) {
 	var p app.Project
 	var auto, managed int
 	var last, updated string
-	err := row.Scan(&p.ID, &p.Name, &p.Path, &p.Strategy, &p.Command, &p.Port, &p.PinnedPort, &p.Hostname, &p.BaseHostname, &p.SourcePath, &managed, &p.Branch, &p.PID, &p.Status, &auto, &last, &updated)
+	err := row.Scan(&p.ID, &p.Name, &p.Path, &p.Strategy, &p.Command, &p.RunCommand, &p.ReadinessPath, &p.Port, &p.PinnedPort, &p.Hostname, &p.BaseHostname, &p.SourcePath, &managed, &p.Branch, &p.PID, &p.Status, &auto, &last, &updated)
 	if err != nil {
 		return p, err
 	}
@@ -1157,7 +1179,7 @@ func (s *Store) migrateProjectPaths() error {
 	}
 	defer tx.Rollback()
 
-	rows, err := tx.Query(`SELECT id,name,path,strategy,command,port,pinned_port,hostname,pid,status,auto_start,last_started,updated_at
+	rows, err := tx.Query(`SELECT id,name,path,strategy,command,run_command,readiness_path,port,pinned_port,hostname,pid,status,auto_start,last_started,updated_at
 FROM projects ORDER BY id`)
 	if err != nil {
 		return err
@@ -1168,6 +1190,8 @@ FROM projects ORDER BY id`)
 		path        string
 		strategy    string
 		command     string
+		runCommand  string
+		readyPath   string
 		port        int
 		pinnedPort  int
 		hostname    string
@@ -1186,6 +1210,8 @@ FROM projects ORDER BY id`)
 			&project.path,
 			&project.strategy,
 			&project.command,
+			&project.runCommand,
+			&project.readyPath,
 			&project.port,
 			&project.pinnedPort,
 			&project.hostname,
@@ -1229,6 +1255,12 @@ FROM projects ORDER BY id`)
 			if keeper.pinnedPort == 0 && duplicate.pinnedPort != 0 {
 				keeper.pinnedPort = duplicate.pinnedPort
 			}
+			if keeper.runCommand == "" {
+				keeper.runCommand = duplicate.runCommand
+			}
+			if keeper.readyPath == "" {
+				keeper.readyPath = duplicate.readyPath
+			}
 			if duplicate.autoStart == 1 {
 				keeper.autoStart = 1
 			}
@@ -1248,12 +1280,14 @@ FROM projects ORDER BY id`)
 			}
 		}
 		_, err := tx.Exec(`UPDATE projects SET
-name=?,path=?,strategy=?,command=?,port=?,pinned_port=?,hostname=?,pid=?,status=?,auto_start=?,last_started=?,updated_at=?
+name=?,path=?,strategy=?,command=?,run_command=?,readiness_path=?,port=?,pinned_port=?,hostname=?,pid=?,status=?,auto_start=?,last_started=?,updated_at=?
 WHERE id=?`,
 			keeper.name,
 			canonical,
 			keeper.strategy,
 			keeper.command,
+			keeper.runCommand,
+			keeper.readyPath,
 			keeper.port,
 			keeper.pinnedPort,
 			keeper.hostname,

@@ -8,6 +8,8 @@ export type Project = {
   path: string
   strategy: string
   command: string
+  runCommand?: string
+  readinessPath?: string
   port: number
   pinnedPort: number
   hostname: string
@@ -26,6 +28,24 @@ export type Project = {
   sendboxConfigured: boolean
   sendboxStatus: string
   sendboxMessage: string
+}
+
+export type RunPreset = {
+  id: string
+  name: string
+  description: string
+  modelKind: 'file' | 'reference'
+  modelHint: string
+  argumentsHint: string
+  readinessPath: string
+}
+
+export type RunConfig = {
+  project: string
+  detectedCommand: string
+  runCommand: string
+  readinessPath: string
+  restartRequired: boolean
 }
 
 export type Settings = {

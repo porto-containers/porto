@@ -53,6 +53,7 @@ import (
 	"github.com/porto-containers/porto/internal/providers"
 	"github.com/porto-containers/porto/internal/registries"
 	"github.com/porto-containers/porto/internal/resourcesaver"
+	"github.com/porto-containers/porto/internal/runconfig"
 	"github.com/porto-containers/porto/internal/runtimes"
 	"github.com/porto-containers/porto/internal/sendbox"
 	projectsetup "github.com/porto-containers/porto/internal/setup"
@@ -869,6 +870,9 @@ func (s *Server) routes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/projects/{name}/instances", s.guardProjectOperation(s.createInstance))
 	mux.HandleFunc("DELETE /api/projects/{name}/instance", s.guardProjectOperation(s.removeInstance))
 	mux.HandleFunc("POST /api/projects/{name}/cleanup-branches", s.guardProjectOperation(s.cleanupBranches))
+	mux.HandleFunc("GET /api/run-presets", s.runPresets)
+	mux.HandleFunc("GET /api/projects/{name}/run-config", s.getRunConfig)
+	mux.HandleFunc("POST /api/projects/{name}/run-config", s.guardProjectOperation(s.setRunConfig))
 	mux.HandleFunc("POST /api/projects/{name}/port", s.guardProjectOperation(s.pinPort))
 	mux.HandleFunc("POST /api/projects/{name}/sendbox/start", s.guardProjectOperation(s.startSendbox))
 	mux.HandleFunc("POST /api/projects/{name}/sendbox/stop", s.guardProjectOperation(s.stopSendbox))
@@ -1766,6 +1770,8 @@ func (s *Server) waitForProjectReady(project app.Project, running *projectProces
 	candidatePorts := []int{assignedPort}
 	nextComposePortCheck := time.Time{}
 	composePortErrorLogged := false
+	readinessPath := runconfig.ReadinessPath(project)
+	readinessHintLogged := false
 
 	for {
 		select {
@@ -1790,7 +1796,7 @@ func (s *Server) waitForProjectReady(project app.Project, running *projectProces
 
 		readyPort := 0
 		for _, candidatePort := range candidatePorts {
-			response, err := s.healthClient.Get(fmt.Sprintf("http://127.0.0.1:%d/", candidatePort))
+			response, err := s.healthClient.Get(fmt.Sprintf("http://127.0.0.1:%d%s", candidatePort, readinessPath))
 			if err != nil {
 				continue
 			}
@@ -1799,6 +1805,13 @@ func (s *Server) waitForProjectReady(project app.Project, running *projectProces
 			if response.StatusCode == http.StatusOK {
 				readyPort = candidatePort
 				break
+			}
+			if response.StatusCode == http.StatusNotFound && !readinessHintLogged {
+				readinessHintLogged = true
+				hint := fmt.Sprintf("Readiness check %s returned HTTP 404 on port %d; waiting for HTTP 200. Set another path with porto run-config %d --ready-path <path>.", readinessPath, candidatePort, project.ID)
+				if err := s.store.AddLog(context.Background(), project.ID, "system", hint); err != nil {
+					log.Printf("store readiness hint for %s: %v", project.Name, err)
+				}
 			}
 		}
 		if readyPort == 0 {
@@ -2261,6 +2274,11 @@ func (s *Server) createInstance(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		cleanupErr := s.rollbackInstance(r.Context(), source.Path, worktreePath, 0)
 		http.Error(w, fmt.Sprintf("store branch instance: %v", errors.Join(err, cleanupErr)), http.StatusInternalServerError)
+		return
+	}
+	if err := s.store.SetRunConfig(r.Context(), id, source.RunCommand, source.ReadinessPath); err != nil {
+		cleanupErr := s.rollbackInstance(r.Context(), source.Path, worktreePath, id)
+		http.Error(w, fmt.Sprintf("store branch instance run configuration: %v", errors.Join(err, cleanupErr)), http.StatusInternalServerError)
 		return
 	}
 	created, err := s.store.GetProjectByID(r.Context(), id)

@@ -802,10 +802,34 @@
   height: 36px;
 }
 
-.tailscaleShare {
+.tailscaleShare,
+.projectRunConfig {
   grid-column: 1 / -1;
 }
 
+.projectRunConfig form {
+  display: grid;
+  gap: 9px;
+}
+
+.projectRunConfig label {
+  display: grid;
+  gap: 4px;
+}
+
+.projectRunConfig input,
+.projectRunConfig select {
+  width: 100%;
+  min-width: 0;
+}
+
+.runConfigActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 9px;
+}
+
+.projectRunConfig p,
 .tailscaleShare p {
   margin: 0 0 9px;
   overflow-wrap: anywhere;

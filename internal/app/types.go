@@ -11,6 +11,8 @@ type Project struct {
 	Path              string    `json:"path"`
 	Strategy          string    `json:"strategy"`
 	Command           string    `json:"command"`
+	RunCommand        string    `json:"runCommand"`
+	ReadinessPath     string    `json:"readinessPath"`
 	ComposeFile       string    `json:"-"`
 	Port              int       `json:"port"`
 	PinnedPort        int       `json:"pinnedPort"`
