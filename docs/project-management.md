@@ -15,7 +15,9 @@ porto cert path|generate|trust|untrust|status
 porto https install|status|uninstall
 porto branch <project> <branch>
 porto port <project> <port>
-porto kill-switch status|install|sync|cleanup
+porto kill-switch status|install [--adopt]|sync|cleanup
+porto database postgres list|install-operator|create|connection|stop|start|delete
+porto database sqlite list|create|delete|schema
 porto sendbox start|stop <project>
 porto tailscale status|expose|unexpose <project|port>
 porto docker status|containers|images|builds|networks|volumes

@@ -201,7 +201,8 @@ export function SettingsPage({
     }
   }
 
-  async function runKillSwitchAction(actionName: 'install' | 'sync' | 'cleanup') {
+  async function runKillSwitchAction(actionName: 'install' | 'sync' | 'cleanup', adopt = false) {
+    if (adopt && !window.confirm('Replace the existing KillSwitch command in ~/bin with the latest release and let Porto manage its updates?')) return
     if (actionName === 'cleanup' && !window.confirm('Run KillSwitch cleanup now? It may terminate stale dev servers using KillSwitch settings.')) return
     try {
       if (actionName === 'cleanup') {
@@ -215,7 +216,7 @@ export function SettingsPage({
               : `KillSwitch found ${result.candidateCount} candidate(s), but auto-kill is disabled.`,
         )
       } else {
-        await apiSend(`/api/integrations/kill-switch/${actionName}`, 'POST')
+        await apiSend(`/api/integrations/kill-switch/${actionName}`, 'POST', adopt ? { adopt } : undefined)
         notifyNotice('settings', actionName === 'install' ? 'KillSwitch installation started.' : 'KillSwitch port sync started.')
       }
       onIntegrationsChanged()
@@ -546,22 +547,44 @@ export function SettingsPage({
         <div className="hygieneIntro">
           <h2 id="sqlite-integration-title">Discover project SQLite databases.</h2>
           <p>
-            Porto installs and runs{' '}
+            Porto uses your existing{' '}
             <a className="integrationRepoLink" href="https://github.com/mbianchidev/sql-not-so-lite" target="_blank" rel="noreferrer">
               sql-not-so-lite
             </a>{' '}
-            only when an orchestrated project contains a valid SQLite database.
+            daemon or binary when it finds one. Otherwise it downloads a pinned release and runs it privately, only when a project or you need a SQLite database.
           </p>
         </div>
         <div className="hygieneControls">
           <label className="toggleRow">
-            <span><strong>Enable sql-not-so-lite</strong><small>Requires Go only when Porto needs to install the pinned sqnsl binary.</small></span>
+            <span><strong>Enable sql-not-so-lite</strong><small>Porto never stops or replaces a copy it did not install.</small></span>
             <input type="checkbox" checked={draft?.sqlNotSoLiteEnabled ?? false} disabled={draftDisabled} onChange={(event) => updateDraft('sqlNotSoLiteEnabled', event.target.checked)} />
           </label>
           <div className={`integrationStatus ${sqlNotSoLiteStatus?.state ?? 'idle'}`}>
             <strong>{sqlNotSoLiteStatus?.state ?? 'loading'}</strong>
             <span>{sqlNotSoLiteStatus?.message ?? 'Loading integration status.'}</span>
+            {sqlNotSoLiteStatus?.managedBy && (
+              <div className="killSwitchMeta">
+                <span>{sqlNotSoLiteStatus.managedBy === 'porto' ? 'run by Porto' : 'existing daemon'}</span>
+                {sqlNotSoLiteStatus.version && <span>{sqlNotSoLiteStatus.version}</span>}
+                {sqlNotSoLiteStatus.endpoint && <span>{sqlNotSoLiteStatus.endpoint}</span>}
+              </div>
+            )}
           </div>
+          <label className="settingsField">
+            <span>Existing daemon URL</span>
+            <input type="text" inputMode="url" placeholder="detect http://127.0.0.1:9147" value={draft?.sqlNotSoLiteURL ?? ''} disabled={draftDisabled} onChange={(event) => updateDraft('sqlNotSoLiteURL', event.target.value)} />
+            <small>Use a daemon you already run. Plain HTTP is accepted for this computer only.</small>
+          </label>
+          <label className="settingsField">
+            <span>Daemon token file</span>
+            <input type="text" placeholder="only when the daemon requires a token" value={draft?.sqlNotSoLiteTokenFile ?? ''} disabled={draftDisabled} onChange={(event) => updateDraft('sqlNotSoLiteTokenFile', event.target.value)} />
+            <small>Absolute path to a file with an admin token. Porto stores the path, not the token.</small>
+          </label>
+          <label className="settingsField">
+            <span>sqnsl binary</span>
+            <input type="text" placeholder="detect on PATH" value={draft?.sqlNotSoLitePath ?? ''} disabled={draftDisabled} onChange={(event) => updateDraft('sqlNotSoLitePath', event.target.value)} />
+            <small>Absolute path to the binary Porto should run when no daemon is available.</small>
+          </label>
           <button type="button" onClick={save} disabled={saveDisabled}>Save integration setting</button>
         </div>
       </section>
@@ -616,6 +639,7 @@ export function SettingsPage({
             <span>{killSwitchStatus?.message ?? 'Loading KillSwitch status.'}</span>
             <div className="killSwitchMeta">
               <span>{killSwitchStatus?.version ?? 'version unavailable'}</span>
+              {killSwitchStatus?.managedBy && <span>{killSwitchStatus.managedBy === 'porto' ? 'installed by Porto' : 'existing installation'}</span>}
               <span>{killSwitchStatus?.syncedPorts.length ?? 0} active Porto port(s)</span>
               <span>
                 {killSwitchStatus?.autoKillEnabled == null
@@ -624,11 +648,23 @@ export function SettingsPage({
               </span>
             </div>
           </div>
+          {killSwitchStatus?.binaryPath && <p className="mono">{killSwitchStatus.binaryPath}</p>}
+          <label className="settingsField">
+            <span>Existing KillSwitch</span>
+            <input type="text" placeholder="detect on PATH, ~/bin and Applications" value={draft?.killSwitchPath ?? ''} disabled={draftDisabled} onChange={(event) => updateDraft('killSwitchPath', event.target.value)} />
+            <small>Absolute path to killswitchctl or KillSwitch.app when Porto does not find it.</small>
+          </label>
           <div className="integrationActions">
             <button type="button" onClick={save} disabled={saveDisabled || killSwitchBusy}>Save integration setting</button>
-            <button type="button" onClick={() => runKillSwitchAction('install')} disabled={!killSwitchStatus?.supported || killSwitchBusy}>
-              {killSwitchStatus?.installed ? 'Update KillSwitch' : 'Install KillSwitch'}
-            </button>
+            {killSwitchStatus?.managedBy !== 'external' ? (
+              <button type="button" onClick={() => runKillSwitchAction('install')} disabled={!killSwitchStatus?.supported || killSwitchBusy}>
+                {killSwitchStatus?.installed ? 'Update KillSwitch' : 'Install KillSwitch'}
+              </button>
+            ) : killSwitchStatus.adoptable && (
+              <button type="button" onClick={() => runKillSwitchAction('install', true)} disabled={killSwitchBusy}>
+                Let Porto manage updates
+              </button>
+            )}
             <button
               type="button"
               onClick={() => runKillSwitchAction('sync')}

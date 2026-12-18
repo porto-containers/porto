@@ -1,46 +1,39 @@
-import { ControlBar, SectionRail } from '../components/SectionChrome'
-import { StatusLamp } from '../components/StatusLamp'
+import { useState } from 'react'
+import { PostgresDatabases } from '../components/PostgresDatabases'
+import { SQLiteDatabases } from '../components/SQLiteDatabases'
+import type { KubernetesContext, Settings } from '../types'
 
-export function Databases() {
+type Engine = 'postgres' | 'sqlite'
+
+const ENGINES: Array<{ id: Engine; label: string }> = [
+  { id: 'postgres', label: 'PostgreSQL' },
+  { id: 'sqlite', label: 'SQLite' },
+]
+
+export function Databases({
+  settings,
+  context,
+  contexts,
+  onContextChange,
+}: {
+  settings: Settings | null
+  context: string
+  contexts: KubernetesContext[]
+  onContextChange: (context: string) => void
+}) {
+  const [selected, setSelected] = useState<Engine | null>(null)
+  if (!settings) return <article className="empty" role="status"><p>Loading databases...</p></article>
+  const engine = selected ?? (settings.sqlNotSoLiteEnabled && !settings.kubernetesEnabled ? 'sqlite' : 'postgres')
   return (
     <>
-      <SectionRail title="Database signal">
-        <span className="fleetDatum"><StatusLamp state="stopped" />Coming soon</span>
-        <span className="fleetDatum"><small>Sources</small><strong>Local + Kubernetes</strong></span>
-        <span className="fleetMessage">Inventory planned</span>
-      </SectionRail>
-      <ControlBar>
-        <span className="filterResultCount">Database discovery and operations are not enabled yet.</span>
-      </ControlBar>
-      <div className="workArea databasesWorkArea">
-        <section className="channelBoard" aria-label="Planned database integration">
-          <article className="empty databaseComingSoon" role="status">
-            <h2>Database control is coming soon.</h2>
-            <p>
-              Porto will combine SQL Not So Lite project databases with operator-managed
-              databases discovered in Kubernetes, starting with PostgreSQL clusters from CloudNativePG.
-            </p>
-            <dl className="runtimeGrid">
-              <div>
-                <dt>Local source</dt>
-                <dd>SQL Not So Lite</dd>
-              </div>
-              <div>
-                <dt>Kubernetes source</dt>
-                <dd>CloudNativePG</dd>
-              </div>
-              <div>
-                <dt>Planned visibility</dt>
-                <dd>Health, roles, replicas, storage</dd>
-              </div>
-              <div>
-                <dt>Planned operations</dt>
-                <dd>Connection details and lifecycle controls</dd>
-              </div>
-            </dl>
-          </article>
-        </section>
+      <div className="databaseEngines" role="group" aria-label="Database engine">
+        {ENGINES.map(({ id, label }) => (
+          <button key={id} type="button" aria-pressed={engine === id} onClick={() => setSelected(id)}>{label}</button>
+        ))}
       </div>
+      {engine === 'postgres'
+        ? <PostgresDatabases key={context} enabled={settings.kubernetesEnabled} context={context} contexts={contexts} onContextChange={onContextChange} />
+        : <SQLiteDatabases enabled={settings.sqlNotSoLiteEnabled} />}
     </>
   )
 }

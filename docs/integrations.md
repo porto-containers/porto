@@ -12,15 +12,29 @@ integrations below. Local image analysis remains its own
 
 ## sql-not-so-lite
 
-Enable [sql-not-so-lite](https://github.com/mbianchidev/sql-not-so-lite) from the dashboard's **Optional integration** panel. Porto checks managed project roots for files with SQLite extensions and validates the SQLite file header before doing external work.
+Enable [sql-not-so-lite](https://github.com/mbianchidev/sql-not-so-lite) in **Settings** to create SQLite databases and find the ones in your projects. They appear on the [Databases](databases.md#sqlite) page. Porto checks managed project roots for files with SQLite extensions and validates the SQLite file header before doing external work, so nothing is installed or started until a project has a database or you create one.
 
-If no orchestrated project contains a valid SQLite database, Porto does not install or run anything. When an eligible project exists, Porto uses an existing `sqnsl` binary from `PATH`, or installs the pinned integration revision with Go, then runs:
+### Existing installations
 
-```sh
-sqnsl scan <project-path>...
-```
+Porto prefers a copy you already have, in this order:
 
-Daemon activation and rescans run in the background and expose their current state in the dashboard. Offline `porto scan` commands run the integration synchronously. Output and failures are recorded in eligible project logs under the `sqnsl` stream.
+1. the **Existing daemon URL** from Settings. If it is unreachable Porto reports that and starts nothing else;
+2. a daemon already answering on `http://127.0.0.1:9147`;
+3. the **sqnsl binary** path from Settings, then `sqnsl` 0.1.0 or later from `PATH`, Homebrew, `/usr/local/bin` or `/usr/bin`;
+4. the pinned 0.1.1 release for macOS or Linux, downloaded and checked against its SHA-256 digest.
+
+Porto never stops, updates or replaces a daemon or binary it did not install.
+If an existing daemon requires authentication, point **Daemon token file** at a
+file containing an admin token. Porto stores that path, not the token. Plain HTTP
+is accepted only for this computer; a remote daemon needs HTTPS.
+
+In the last two cases Porto runs its own private daemon. It listens on a random
+loopback port with a private token, keeps its files under
+`PORTO_HOME/sql-not-so-lite`, and stops with Porto or when the integration is
+disabled. Its catalog is separate from `~/.sql-not-so-lite`, so switching between
+an existing daemon and Porto's own does not move databases between them.
+
+Scans run in the background and show their state in the dashboard. Offline `porto scan` commands run the integration synchronously. Output and failures are recorded in eligible project logs under the `sqnsl` stream.
 
 Removed project roots and database candidates that disappear during discovery
 are skipped and logged, so a deleted worktree or build directory does not block
@@ -208,7 +222,7 @@ Native verification or storage failures are explicit, not successful empty resul
 
 On macOS, enable [KillSwitch](https://github.com/mbianchidev/kill-switch) to share the active ports owned by processes managed by the current Porto daemon. KillSwitch keeps those source-owned ports separate from its own configured ports.
 
-Installation is always explicit. Use **Install KillSwitch** in the dashboard or run:
+Porto uses an existing KillSwitch when it finds one and never overwrites a copy it did not install. Otherwise installation is explicit: use **Install KillSwitch** in the dashboard or run:
 
 ```sh
 porto kill-switch install

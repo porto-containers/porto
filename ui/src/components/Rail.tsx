@@ -6,7 +6,7 @@ import type { RouteID } from '../types'
 import { environmentSupportsRoute } from '../managementTypes'
 import { useDockerEngine, type DockerEnginePhase } from '../dockerEngine'
 
-type NavItem = { id: RouteID; label: string; icon?: IconName; badge?: string }
+type NavItem = { id: RouteID; label: string; icon?: IconName }
 type NavSection = { id: string; title: string; items: NavItem[] }
 type NavGroup = { id: string; title: string; icon: IconName; items: NavItem[]; sections?: NavSection[] }
 
@@ -18,7 +18,7 @@ const NAV_GROUPS: NavGroup[] = [
     items: [
       { id: 'localhost-ing', label: 'localhost-ing', icon: 'localhost' },
       { id: 'applications', label: 'Applications', icon: 'deployments' },
-      { id: 'databases', label: 'Databases', icon: 'databases', badge: 'Soon' },
+      { id: 'databases', label: 'Databases', icon: 'databases' },
     ],
   },
   {
@@ -183,7 +183,6 @@ export function Rail({
       >
         {item.icon && <Icon name={item.icon} />}
         <span>{item.label}</span>
-        {item.badge && <small className="railItemBadge">{item.badge}</small>}
       </a>
     )
   }
