@@ -15,6 +15,9 @@ porto cert path|generate|trust|untrust|status
 porto https install|status|uninstall
 porto branch <project> <branch>
 porto port <project> <port>
+porto run-config <project> [--command <command>] [--ready-path <path>] [--ready-body <json>] [--stop-command <command>] | --reset
+porto run-config <project> --preset <id> --model <model> [--args <arguments>] [--ready-path <path>]
+porto run-config --list-presets
 porto kill-switch status|install|sync|cleanup
 porto sendbox start|stop <project>
 porto tailscale status|expose|unexpose <project|port>
@@ -108,9 +111,128 @@ do not leave new pending index locks behind.
 Automatic port assignment begins at `41000` and avoids collisions. Use `porto port <project> <port>` to pin a port. Compose projects that publish fixed host ports use the responsive published port instead, including projects that wrap Compose commands in Make targets.
 
 From dependency setup onward, a project remains `starting` until its application
-is launched and `http://127.0.0.1:<assigned-port>/` returns HTTP 200. A live
+is launched and `http://127.0.0.1:<assigned-port>/` returns HTTP 200, or the
+configured [readiness path](#run-configuration) does. A live
 process stays in that state while its frontend is unavailable and becomes
 `crashed` if it exits before readiness succeeds.
+
+### Run configuration
+
+Override the detected launch command, the readiness check or the way a project
+stops when the defaults do not fit:
+
+```sh
+porto run-config api                                   # show the current configuration
+porto run-config api --command './bin/api --port $PORT' --ready-path /health
+porto run-config api --ready-path /                    # change only the readiness path
+porto run-config api --ready-path /v1/jobs --ready-body '{"dryRun":true}'
+porto run-config api --stop-command './bin/api shutdown --port $PORT'
+porto run-config api --reset                           # restore detected defaults
+```
+
+Or expand the project in the dashboard and choose **Edit run configuration**.
+
+- The command is a single line run by `/bin/sh -c` (`cmd /C` on Windows) in the
+  project directory. Porto sets `PORT` and `PORTO_PORT` to the assigned port;
+  use single quotes in your shell so `$PORT` reaches Porto unexpanded.
+- Omitted flags keep their current value. Changes apply at the next start, except
+  the stop command, which applies at the next stop.
+- Overrides survive rescans, and new branch instances copy them. Dependency
+  setup and `git pull` still run before the command.
+- Readiness requires HTTP 200 on that path. If it returns 404, the process log
+  says so and the project stays `starting`.
+- `--ready-body` sends that JSON with `POST` instead of `GET`. Each attempt may
+  take five minutes, so it can wait for a model to answer. Porto checks the
+  status code, not the response text. Pass an empty value to return to `GET`.
+- `--stop-command` runs in the project directory on `porto stop`, on restart and
+  when the daemon shuts down. It gets `PORT` and `PORTO_PID`, the process ID that
+  Porto launched and, on macOS and Linux, its process group (`-$PORTO_PID`). If it fails, or the project is still running after 45 seconds
+  (5 seconds at daemon shutdown), Porto sends termination signals as usual.
+  `porto kill` skips it. Without a stop command Porto already sends `SIGTERM` to
+  the project's processes and kills them after 5 seconds, so set one only when
+  the project needs something else or more time. Matching by name, as in
+  `pkill -x server`, also stops copies that Porto did not start.
+- Compose projects always launch and stop from their Compose file, so only their
+  readiness check can change. Recorded application-delivery definitions keep
+  using their service health checks.
+
+### AI inference engines
+
+The dashboard's **Inference** page (under **Development**) sets up and runs
+[ds4](https://github.com/antirez/ds4) on macOS and Linux without typing flags:
+
+1. Clone and build ds4, then add its folder. Checkouts Porto already discovered
+   appear on their own.
+2. Choose a models folder. Porto starts with the folder that `ds4flash.gguf`
+   links to, or `gguf` in the checkout. **Check folder** saves the form and looks
+   for models.
+3. Choose a model. The list comes from the checkout's `download_model.sh`, so
+   updating ds4 updates it. Models found in the folder are listed first, including
+   other GGUF files. Detection goes by file name, not by checksum.
+4. Select **Save and start**, or **Download** when the model is missing. Nothing is
+   downloaded before you select that button.
+
+The page shows the size, the free disk space and ds4's own notes for each model.
+It turns on SSD streaming when a model needs more than three quarters of the
+machine's memory, and image input when the matching vision encoder is present.
+The server listens on `127.0.0.1`. The health check is either a response from
+`/v1/models` or a short answer from the model.
+
+Stopping gives ds4 up to 45 seconds to finish requests and save its KV cache,
+through a default stop command that `porto run-config` can replace. If you set a
+port and something else already uses it, Porto refuses to start instead of moving
+to another port, so it never loads a second copy of a model you started by hand.
+
+Downloads run ds4's script, which resumes interrupted files and verifies the
+checksums it knows. Most models need the Hugging Face CLI (`hf`). Downloading a
+model also points `ds4flash.gguf` at it. Canceling, or stopping the daemon, keeps
+partial files. Starting from this page does not run `git pull`, because a new
+ds4 version has to be rebuilt first. Server output goes to the project's
+logs with the same age and size limits as every other app. The page is local only and is not available
+for remote environments.
+
+For other engines, or from the command line, use a preset. Presets build the
+command and readiness path for a local model server. The
+engine must already be installed or built; Porto does not download engines or
+models.
+
+| Preset | Launches | Model | Readiness path |
+| --- | --- | --- | --- |
+| `ds4` | `./ds4-server` in a built [ds4](https://github.com/antirez/ds4) checkout | GGUF file | `/v1/models` |
+| `llama.cpp` | `llama-server` | GGUF file | `/health` |
+| `mlx-lm` | `mlx_lm.server` | Hugging Face ID or local directory | `/health` |
+| `vllm` | `vllm serve` | Hugging Face ID or local directory | `/health` |
+
+For example, to run ds4 with a DeepSeek model larger than memory:
+
+```sh
+porto scan ~/ai/ds4
+porto run-config ds4 --preset ds4 --model ~/ai/models/model.gguf \
+  --args '--ssd-streaming --ctx 32768'
+porto start ds4 --no-pull
+```
+
+To launch any engine your own way and wait until the model really answers, skip
+the preset:
+
+```sh
+porto run-config ds4 \
+  --command 'exec ./ds4-server -m model.gguf --ssd-streaming --host 127.0.0.1 --port $PORT' \
+  --ready-path /v1/chat/completions \
+  --ready-body '{"model":"demo","messages":[{"role":"user","content":"Say hi"}],"max_tokens":500}' \
+  --stop-command 'kill -s TERM -- -$PORTO_PID'
+```
+
+On macOS and Linux, start a single server command with `exec`, as the presets do,
+so that Porto waits for the server itself to finish shutting down and not for the
+shell around it.
+
+Servers listen on `127.0.0.1`. The preset saves a plain command, which you can
+edit afterwards. The CLI checks that a GGUF file exists; from the dashboard, a
+wrong path shows up in the process log when the engine starts. `--args` is appended as shell text, so quote values that
+contain spaces. `--ready-path` overrides the preset's path, and
+applying a preset clears an earlier readiness body and stop command. Presets apply to
+projects Porto has already [discovered](#discovery).
 
 For Compose projects, `porto kill` runs `docker compose down --remove-orphans`. Compose first applies each service's graceful shutdown behavior, then Porto removes running, created, exited, and orphaned containers before reaping the local launcher.
 
@@ -126,7 +248,7 @@ Windows: %AppData%\porto\porto.db
 
 Set `PORTO_HOME=/path/to/dir` to choose another location for self-hosted or portable setups.
 
-`porto logs` and the dashboard process console can show all entries or only stdout or stderr. Clearing is scoped to the selected project and stream; `--stream all --clear` removes every stored log entry for that project. Stored lines older than the log retention window (**System settings → Keep logs for**, 7 calendar days by default) are deleted automatically. The dashboard console can expand to the full window and returns to its inline position when minimized or when `Escape` is pressed.
+`porto logs` and the dashboard process console can show all entries or only stdout or stderr. Clearing is scoped to the selected project and stream; `--stream all --clear` removes every stored log entry for that project. Stored lines older than the log retention window (**System settings → Keep logs for**, 7 calendar days by default) are deleted automatically, and each project keeps at most the total log size set there (50 MB by default), dropping its oldest lines first. The dashboard console can expand to the full window and returns to its inline position when minimized or when `Escape` is pressed.
 
 Dashboard project rows also show each project's process ID, readiness status, assigned port, branch, and dirty state. Select a row to expand its service channel directly underneath it; select the row again to collapse it. The log quick action opens the same inline channel with the process console active.
 

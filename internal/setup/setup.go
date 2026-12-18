@@ -107,6 +107,9 @@ func NodeRunCommand(dir, script string) Command {
 }
 
 func RuntimeCommand(project app.Project, port int) string {
+	if project.RunCommand != "" {
+		return project.RunCommand
+	}
 	if project.Strategy == "python" {
 		for _, entry := range []string{"manage.py", "main.py", "app.py"} {
 			legacy := Command{Name: venvPython(project.Path), Args: pythonArguments(entry)}

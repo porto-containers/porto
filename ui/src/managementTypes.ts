@@ -47,6 +47,6 @@ export function environmentSupportsRoute(backend: string, route: string) {
   if (backend === 'local') return true
   if (backend === 'kubernetes') return ['kubernetes-admin', 'kubernetes-rbac', 'helm', 'gitops'].includes(route)
   if (backend === 'docker') return route === 'containers'
-  if (backend === 'porto' || backend === 'edge') return !['settings', 'diagnostics', 'docker-storage', 'migration', 'databases'].includes(route)
+  if (backend === 'porto' || backend === 'edge') return !['settings', 'diagnostics', 'docker-storage', 'migration', 'databases', 'inference'].includes(route)
   return false
 }
