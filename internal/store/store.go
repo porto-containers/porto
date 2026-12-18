@@ -18,8 +18,9 @@ import (
 )
 
 type Store struct {
-	db   *sql.DB
-	path string
+	db        *sql.DB
+	path      string
+	logBudget logBudget
 }
 
 type KubernetesRoute struct {
@@ -980,8 +981,15 @@ func (s *Store) hostnameAvailable(ctx context.Context, hostname string) (bool, e
 }
 
 func (s *Store) AddLog(ctx context.Context, id int64, stream, line string) error {
-	_, err := s.db.ExecContext(ctx, `INSERT INTO logs(project_id, stream, line, created_at) VALUES(?,?,?,?)`, id, stream, line, time.Now().UTC().Format(time.RFC3339Nano))
-	return err
+	if _, err := s.db.ExecContext(ctx, `INSERT INTO logs(project_id, stream, line, created_at) VALUES(?,?,?,?)`, id, stream, line, time.Now().UTC().Format(time.RFC3339Nano)); err != nil {
+		return err
+	}
+	if limit := s.logBudget.add(id, int64(len(line))+logRowOverhead); limit > 0 {
+		if _, err := s.trimLogs(ctx, id, limit); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func (s *Store) Logs(ctx context.Context, id int64, limit int) ([]app.LogLine, error) {
@@ -1029,21 +1037,9 @@ func (s *Store) logs(ctx context.Context, id int64, stream string, limit int) ([
 // how many it removed. It deletes per project so each range uses the
 // (project_id, created_at) index.
 func (s *Store) PruneLogsBefore(ctx context.Context, cutoff time.Time) (int64, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT DISTINCT project_id FROM logs`)
+	projects, err := s.projectsWithLogs(ctx)
 	if err != nil {
-		return 0, fmt.Errorf("list projects with logs: %w", err)
-	}
-	var projects []int64
-	for rows.Next() {
-		var id int64
-		if err := rows.Scan(&id); err != nil {
-			_ = rows.Close()
-			return 0, fmt.Errorf("list projects with logs: %w", err)
-		}
-		projects = append(projects, id)
-	}
-	if err := errors.Join(rows.Err(), rows.Close()); err != nil {
-		return 0, fmt.Errorf("list projects with logs: %w", err)
+		return 0, err
 	}
 	// Stored times are RFC 3339 with trimmed fractions; a fixed nine-digit
 	// fraction keeps the text comparison exact.
@@ -1061,6 +1057,26 @@ func (s *Store) PruneLogsBefore(ctx context.Context, cutoff time.Time) (int64, e
 		removed += count
 	}
 	return removed, nil
+}
+
+func (s *Store) projectsWithLogs(ctx context.Context) ([]int64, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT DISTINCT project_id FROM logs`)
+	if err != nil {
+		return nil, fmt.Errorf("list projects with logs: %w", err)
+	}
+	var projects []int64
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			_ = rows.Close()
+			return nil, fmt.Errorf("list projects with logs: %w", err)
+		}
+		projects = append(projects, id)
+	}
+	if err := errors.Join(rows.Err(), rows.Close()); err != nil {
+		return nil, fmt.Errorf("list projects with logs: %w", err)
+	}
+	return projects, nil
 }
 
 func (s *Store) ClearLogs(ctx context.Context, id int64, stream string) (int64, error) {

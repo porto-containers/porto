@@ -678,13 +678,19 @@ func daemonCmd(st *store.Store, args []string, diagnostics *logging.Session) err
 				app.MaximumLogRetentionDays,
 			)
 		}
+		st.SetLogLimit(app.DefaultLogMaxTotalMB * app.LogMegabyte)
 		server := daemon.New(st, dashboardFS())
 		if diagnostics != nil {
-			if err := diagnostics.SetSizeLimitsMB(settings.LogMaxFileMB, settings.LogMaxTotalMB); err != nil {
-				slog.Error("Unable to apply stored diagnostic log size limits; keeping the defaults",
+			applySizeLimits := func(fileMB, totalMB int) error {
+				err := diagnostics.SetSizeLimitsMB(fileMB, totalMB)
+				st.SetLogLimit(diagnostics.MaxTotalBytes())
+				return err
+			}
+			if err := applySizeLimits(settings.LogMaxFileMB, settings.LogMaxTotalMB); err != nil {
+				slog.Error("Unable to apply stored log size limits; keeping the defaults",
 					"fileMB", settings.LogMaxFileMB, "totalMB", settings.LogMaxTotalMB, "error", err)
 			}
-			server.SetLogSizeLimitUpdater(diagnostics.SetSizeLimitsMB, diagnostics.SizeLimitsFromEnvironment())
+			server.SetLogSizeLimitUpdater(applySizeLimits, diagnostics.SizeLimitsFromEnvironment())
 			if err := diagnostics.SetRetentionDays(settings.LogRetentionDays); err != nil {
 				slog.Error("Unable to apply diagnostic log retention", "days", settings.LogRetentionDays, "error", err)
 			}

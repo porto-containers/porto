@@ -217,7 +217,7 @@ Set environment variables in the environment that launches Porto. Keep the same 
 | `PORTO_UI_DIR` | Select compiled dashboard assets when `ui/dist` is not beside the binary or in the working directory. |
 | `PORTO_LOG_LEVEL` | Set application diagnostics to `debug` (default), `info`, `warn`, or `error`. Restart the desktop and daemon after changing it. |
 | `PORTO_LOG_MAX_FILE_MB` | Override the Settings limit for rotating `logs/porto.log`, in MB of 1,000,000 bytes (default `10`). |
-| `PORTO_LOG_MAX_TOTAL_MB` | Override the Settings limit for `porto.log` plus its archives, deleting the oldest archives first (default `50`; must exceed the file limit). |
+| `PORTO_LOG_MAX_TOTAL_MB` | Override the Settings limit for `porto.log` plus its archives, and for each project's stored output, deleting the oldest first (default `50`; must exceed the file limit). |
 
 The default state directory is `~/Library/Application Support/porto` on macOS, `${XDG_CONFIG_HOME:-~/.config}/porto` on Linux, and `%APPDATA%\porto` on Windows. Project state and output live in `porto.db`; application diagnostics live separately in `logs/porto.log`. Completed diagnostic days are compressed, and diagnostic, project and update logs keep seven calendar days by default. See [diagnostic logs](docs/daily-use.md#application-diagnostic-logs).
 

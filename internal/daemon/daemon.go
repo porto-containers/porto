@@ -1005,6 +1005,7 @@ func (s *Server) setSettings(w http.ResponseWriter, r *http.Request) {
 		if err := s.updateLogSizeLimits(settings.LogMaxFileMB, settings.LogMaxTotalMB); err != nil {
 			slog.Error("Unable to apply diagnostic log size limits", "fileMB", settings.LogMaxFileMB, "totalMB", settings.LogMaxTotalMB, "error", err)
 		}
+		s.applyProjectLogLimit(r.Context())
 	}
 	if settings.SQLNotSoLiteEnabled && !current.SQLNotSoLiteEnabled {
 		s.syncSQLNotSoLite(r.Context())

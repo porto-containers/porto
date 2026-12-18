@@ -23,6 +23,7 @@ func (s *Server) projectLogRetentionLoop(ctx context.Context) {
 	ticker := time.NewTicker(projectLogRetentionInterval)
 	defer ticker.Stop()
 	var applied time.Time
+	s.applyProjectLogLimit(ctx)
 	for {
 		applied = s.applyProjectLogRetention(ctx, applied)
 		select {
@@ -63,4 +64,16 @@ func (s *Server) applyProjectLogRetention(ctx context.Context, previous time.Tim
 		slog.Info("Deleted expired project logs", "lines", removed, "retentionDays", days, "cutoff", cutoff.Format(time.RFC3339))
 	}
 	return cutoff
+}
+
+// applyProjectLogLimit trims projects that are already over the size limit. New
+// output is trimmed as it is stored.
+func (s *Server) applyProjectLogLimit(ctx context.Context) {
+	removed, err := s.store.PruneLogsToLimit(ctx)
+	if err != nil && ctx.Err() == nil {
+		slog.Error("Unable to trim project logs to the size limit", "removed", removed, "error", err)
+	}
+	if removed > 0 {
+		slog.Info("Trimmed project logs to the size limit", "lines", removed)
+	}
 }
