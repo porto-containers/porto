@@ -44,7 +44,7 @@ export type PostgresConnection = {
 export type SQLiteDatabase = {
   id: string
   name: string
-  kind: 'managed' | 'discovered'
+  kind: 'managed' | 'project'
   path: string
   sizeBytes: number
   tables?: number

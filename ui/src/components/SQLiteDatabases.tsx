@@ -107,7 +107,7 @@ export function SQLiteDatabases({ enabled }: { enabled: boolean }) {
               emptyMessage="No SQLite databases yet. Create one, or add a project that contains a SQLite file."
               columns={[
                 { header: 'Name', render: (database) => <strong>{database.name}</strong> },
-                { header: 'Source', render: (database) => database.project || (database.kind === 'managed' ? 'sql-not-so-lite' : 'discovered') },
+                { header: 'Source', render: (database) => database.project || 'sql-not-so-lite' },
                 { header: 'Path', className: 'mono', render: (database) => database.path },
                 { header: 'Size', className: 'mono', render: (database) => bytesLabel(database.sizeBytes) },
               ]}

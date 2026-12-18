@@ -12,7 +12,7 @@ async function mockDatabases(page: Page, overrides: Record<string, unknown> = {}
   const operator = { installed: false, ready: false, managedBy: undefined as string | undefined, version: '', availableVersion: operatorVersion, message: 'CloudNativePG is not installed in this cluster.' }
   const clusters: Array<Record<string, unknown>> = []
   const databases: Array<Record<string, unknown>> = [
-    { id: 'discovered:4', name: 'shop', kind: 'discovered', path: '/synthetic/shop/shop.db', sizeBytes: 4096, available: true, project: 'shop' },
+    { id: 'discovered:4', name: 'shop', kind: 'project', path: '/synthetic/shop/shop.db', sizeBytes: 4096, available: true, project: 'shop' },
   ]
   await page.route('**/api/**', async (route) => {
     const request = route.request()

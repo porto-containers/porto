@@ -244,7 +244,7 @@ func TestExistingDaemonIsUsedAndNeverStopped(t *testing.T) {
 	project := sqliteProject(t)
 	daemon := newFakeDaemon("")
 	daemon.busy = 1
-	daemon.names = []string{"notes"}
+	daemon.names = []string{"catalog", "notes"}
 	daemon.discovered = []map[string]any{
 		{"id": 4, "name": "app", "source_path": filepath.Join(project, "app.db"), "available": true},
 		{"id": 5, "name": "browser", "source_path": "/elsewhere/history.db", "available": true},
@@ -478,7 +478,7 @@ func TestNormalizeURL(t *testing.T) {
 
 func TestRejectsUnsafeNamesAndIDs(t *testing.T) {
 	manager := testManager(t, fakeRunner{})
-	for _, name := range []string{"", "../x", "a/b", "-a", strings.Repeat("a", 65)} {
+	for _, name := range []string{"", "../x", "a/b", "-a", "catalog", "Catalog", strings.Repeat("a", 65)} {
 		if _, err := manager.Create(context.Background(), name); !errors.Is(err, ErrInvalid) {
 			t.Errorf("Create(%q) = %v", name, err)
 		}
@@ -486,7 +486,7 @@ func TestRejectsUnsafeNamesAndIDs(t *testing.T) {
 			t.Errorf("Delete(%q) = %v", name, err)
 		}
 	}
-	for _, id := range []string{"", "managed:../x", "discovered:x", "discovered:0", "other:1"} {
+	for _, id := range []string{"", "managed:../x", "managed:catalog", "discovered:x", "discovered:0", "other:1"} {
 		if _, err := manager.Schema(context.Background(), id); !errors.Is(err, ErrInvalid) {
 			t.Errorf("Schema(%q) = %v", id, err)
 		}

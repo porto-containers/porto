@@ -415,6 +415,9 @@ func (c *connection) databases(ctx context.Context, projects []app.Project) ([]D
 	databases, seen := []Database{}, map[string]bool{}
 	for _, item := range managed {
 		seen[item.Path] = true
+		if !validName(item.Name) {
+			continue
+		}
 		databases = append(databases, item.database())
 	}
 	if !c.local() {
@@ -473,10 +476,16 @@ func projectOwner(projects []app.Project) func(string) string {
 	}
 }
 
+// validName excludes sql-not-so-lite's own catalog, which its API serves like
+// any other database.
+func validName(name string) bool {
+	return databaseName.MatchString(name) && !strings.EqualFold(name, "catalog")
+}
+
 // Create starts a managed daemon when no existing one is available.
 func (m *Manager) Create(ctx context.Context, name string) (Database, error) {
-	if !databaseName.MatchString(name) {
-		return Database{}, fmt.Errorf("%w: use 1 to 64 letters, digits, underscores or hyphens, starting with a letter or digit", ErrInvalid)
+	if !validName(name) {
+		return Database{}, fmt.Errorf("%w: use 1 to 64 letters, digits, underscores or hyphens, starting with a letter or digit; \"catalog\" is reserved", ErrInvalid)
 	}
 	conn, err := m.connect(ctx, true)
 	if err != nil {
@@ -495,7 +504,7 @@ func (m *Manager) Create(ctx context.Context, name string) (Database, error) {
 
 // Delete removes a managed database file. Project files are never deleted.
 func (m *Manager) Delete(ctx context.Context, name string) error {
-	if !databaseName.MatchString(name) {
+	if !validName(name) {
 		return fmt.Errorf("%w: unknown managed database", ErrInvalid)
 	}
 	conn, err := m.reachable(ctx)
@@ -510,7 +519,7 @@ func (m *Manager) Schema(ctx context.Context, id string) ([]Table, error) {
 	path := ""
 	switch kind {
 	case "managed":
-		if databaseName.MatchString(value) {
+		if validName(value) {
 			path = "/api/databases/" + url.PathEscape(value) + "/schema"
 		}
 	case "discovered":
