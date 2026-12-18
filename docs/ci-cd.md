@@ -1017,6 +1017,8 @@ and minimatch 11.0.10 in their configured installs to fix
 [minimatch's escape() mismatch](https://github.com/advisories/GHSA-c859-jr93-m5j4)
 and [minimatch's global pattern cache growth](https://github.com/advisories/GHSA-hqmv-qgp3-jx75)
 without downgrading Testcontainers or the Electron packaging tools.
+The desktop root also overrides semver to 7.8.6+ (5.7.3+ for semver 5) to fix
+[semver's range parsing ReDoS](https://github.com/advisories/GHSA-rfgr-cjwv-66j6).
 The desktop overrides target glob 9+ and minimatch 5+, preserving the
 callback-based glob 7/minimatch 3 peer tree used by Windows Squirrel tooling.
 The existing desktop `.npmrc` omits optional and peer dependencies, and Porto's
