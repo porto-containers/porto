@@ -165,7 +165,8 @@ porto start ds4 --no-pull
 ```
 
 Servers listen on `127.0.0.1`. The preset saves a plain command, which you can
-edit afterwards. `--args` is appended as shell text, so quote values that
+edit afterwards. The CLI checks that a GGUF file exists; from the dashboard, a
+wrong path shows up in the process log when the engine starts. `--args` is appended as shell text, so quote values that
 contain spaces. `--ready-path` overrides the preset's path. Presets apply to
 projects Porto has already [discovered](#discovery).
 

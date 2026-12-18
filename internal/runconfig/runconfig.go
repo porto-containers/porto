@@ -71,6 +71,14 @@ type Request struct {
 
 func Presets() []Preset { return slices.Clone(presets) }
 
+func FindPreset(id string) (Preset, error) {
+	index := slices.IndexFunc(presets, func(preset Preset) bool { return preset.ID == id })
+	if index < 0 {
+		return Preset{}, fmt.Errorf("unknown run preset %q", id)
+	}
+	return presets[index], nil
+}
+
 func ReadinessPath(project app.Project) string {
 	if project.ReadinessPath == "" {
 		return DefaultReadinessPath
@@ -113,11 +121,10 @@ func Apply(project app.Project, request Request) (app.Project, error) {
 }
 
 func resolvePreset(project app.Project, request Request) (string, string, error) {
-	index := slices.IndexFunc(presets, func(preset Preset) bool { return preset.ID == request.Preset })
-	if index < 0 {
-		return "", "", fmt.Errorf("unknown run preset %q", request.Preset)
+	preset, err := FindPreset(request.Preset)
+	if err != nil {
+		return "", "", err
 	}
-	preset := presets[index]
 	model, err := resolveModel(project.Path, preset, strings.TrimSpace(request.Model))
 	if err != nil {
 		return "", "", err
@@ -151,18 +158,9 @@ func resolveModel(projectPath string, preset Preset, model string) (string, erro
 		}
 		model = filepath.Join(home, model[2:])
 	}
-	if preset.ModelKind != ModelFile {
-		return model, nil
-	}
-	if !filepath.IsAbs(model) {
+	// The engine reports a missing file at launch; checking here would let API callers probe paths.
+	if preset.ModelKind == ModelFile && !filepath.IsAbs(model) {
 		model = filepath.Join(projectPath, model)
-	}
-	info, err := os.Stat(model)
-	if err != nil {
-		return "", fmt.Errorf("model file is unavailable: %w", err)
-	}
-	if !info.Mode().IsRegular() {
-		return "", fmt.Errorf("model %s is not a file", model)
 	}
 	return model, nil
 }

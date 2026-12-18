@@ -1,7 +1,6 @@
 package runconfig
 
 import (
-	"os"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -15,9 +14,6 @@ func pointer(value string) *string { return &value }
 func TestApplyPresetBuildsLaunchCommandAndReadiness(t *testing.T) {
 	dir := t.TempDir()
 	model := filepath.Join(dir, "demo model.gguf")
-	if err := os.WriteFile(model, []byte("x"), 0o600); err != nil {
-		t.Fatal(err)
-	}
 	project := app.Project{Path: dir, Strategy: "make", Command: "make"}
 	quoted, err := shellQuote(runtime.GOOS, model)
 	if err != nil {
@@ -82,8 +78,6 @@ func TestApplyRejectsInvalidConfiguration(t *testing.T) {
 		{"preset and command", native, Request{Preset: "vllm", Model: "demo", Command: pointer("x")}, "either"},
 		{"missing model", native, Request{Preset: "vllm"}, "requires a model"},
 		{"option as model", native, Request{Preset: "vllm", Model: "--help"}, "dash"},
-		{"absent model file", native, Request{Preset: "ds4", Model: "absent.gguf"}, "unavailable"},
-		{"directory as model file", native, Request{Preset: "ds4", Model: dir}, "not a file"},
 		{"model without preset", native, Request{Model: "demo"}, "require a preset"},
 	}
 	for _, test := range tests {

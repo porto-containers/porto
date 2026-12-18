@@ -81,14 +81,35 @@ func parseRunConfigArgs(args []string) (string, *runconfig.Request, bool, error)
 		request.ReadinessPath = readyPath
 	}
 	if *model != "" {
-		// The daemon resolves relative paths against the project, so bind local ones to this directory first.
-		if _, err := os.Stat(*model); err == nil {
-			absolute, err := filepath.Abs(*model)
-			if err != nil {
-				return "", nil, false, fmt.Errorf("resolve model path: %w", err)
-			}
-			request.Model = absolute
+		resolved, err := localModel(*preset, *model)
+		if err != nil {
+			return "", nil, false, err
 		}
+		request.Model = resolved
 	}
 	return project, request, false, nil
+}
+
+// localModel binds local paths to the caller's directory, since the daemon resolves them against the project.
+func localModel(presetID, model string) (string, error) {
+	preset, err := runconfig.FindPreset(presetID)
+	if err != nil {
+		return "", err
+	}
+	info, err := os.Stat(model)
+	if preset.ModelKind == runconfig.ModelFile {
+		if err != nil {
+			return "", fmt.Errorf("model file is unavailable: %w", err)
+		}
+		if !info.Mode().IsRegular() {
+			return "", fmt.Errorf("model %s is not a file", model)
+		}
+	} else if err != nil {
+		return model, nil
+	}
+	absolute, err := filepath.Abs(model)
+	if err != nil {
+		return "", fmt.Errorf("resolve model path: %w", err)
+	}
+	return absolute, nil
 }

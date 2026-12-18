@@ -28,7 +28,8 @@ func TestParseRunConfigArgs(t *testing.T) {
 	if _, _, list, err := parseRunConfigArgs([]string{"--list-presets"}); err != nil || !list {
 		t.Fatalf("list = %v %v", list, err)
 	}
-	for _, args := range [][]string{{}, {"a", "b"}, {"engine", "--model", "x"}, {"engine", "--reset", "--command", "x"}, {"engine", "--preset", ""}} {
+	for _, args := range [][]string{{}, {"a", "b"}, {"engine", "--model", "x"}, {"engine", "--reset", "--command", "x"}, {"engine", "--preset", ""},
+		{"engine", "--preset", "missing", "--model", model}, {"engine", "--preset", "ds4", "--model", model + ".absent"}, {"engine", "--preset", "ds4", "--model", filepath.Dir(model)}} {
 		if _, _, _, err := parseRunConfigArgs(args); err == nil {
 			t.Errorf("accepted %q", args)
 		}
