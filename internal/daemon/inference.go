@@ -15,6 +15,7 @@ import (
 	"github.com/porto-containers/porto/internal/app"
 	"github.com/porto-containers/porto/internal/datafiles"
 	"github.com/porto-containers/porto/internal/inference"
+	"github.com/porto-containers/porto/internal/ports"
 	"github.com/porto-containers/porto/internal/runconfig"
 )
 
@@ -212,7 +213,11 @@ func (s *Server) applyInferenceConfig(ctx context.Context, projectID int64) (inf
 	if err != nil {
 		return engine, err
 	}
-	request.StopCommand = &project.StopCommand
+	stopCommand := project.StopCommand
+	if stopCommand == "" {
+		stopCommand = inference.StopCommand
+	}
+	request.StopCommand = &stopCommand
 	updated, err := runconfig.Apply(project, request)
 	if err != nil {
 		return engine, err
@@ -282,4 +287,18 @@ func (s *Server) cancelInferenceDownload(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// checkInferencePort refuses a busy fixed port instead of picking another one:
+// the usual holder is the same engine started by hand, and a second copy of a
+// large model can exhaust memory.
+func (s *Server) checkInferencePort(ctx context.Context, project app.Project) error {
+	if project.PinnedPort == 0 || ports.IsFree(project.PinnedPort) {
+		return nil
+	}
+	config, err := s.store.InferenceConfig(ctx, project.ID)
+	if err != nil || config == "" {
+		return err
+	}
+	return fmt.Errorf("port %d is already in use, possibly by a model server started outside Porto; stop it or choose another port on the Inference page", project.PinnedPort)
 }

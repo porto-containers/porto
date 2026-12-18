@@ -3,6 +3,8 @@ package daemon
 import (
 	"context"
 	"encoding/json"
+	"fmt"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -163,6 +165,62 @@ func TestInferenceDownloadReportsFailureAndCancels(t *testing.T) {
 		t.Fatalf("cancel = %d", code)
 	}
 	f.waitDownload(downloadCanceled)
+}
+
+func TestInferenceRefusesABusyFixedPort(t *testing.T) {
+	f := newInferenceFixture(t)
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer listener.Close()
+	port := listener.Addr().(*net.TCPAddr).Port
+	if code, _, body := f.call(http.MethodPut, "/engine", f.config("demo-q2", fmt.Sprintf(`,"port":%d`, port))); code != http.StatusOK {
+		t.Fatalf("save = %d %s", code, body)
+	}
+	project, err := f.server.startProject(context.Background(), "engine", true)
+	if err == nil || !strings.Contains(err.Error(), fmt.Sprintf("port %d is already in use", port)) {
+		_, _ = f.server.stopProject(context.Background(), "engine", true)
+		t.Fatalf("start = %+v, %v", project, err)
+	}
+}
+
+// The engine outlives the five seconds a project gets without a stop command.
+func TestInferenceStopWaitsForTheEngineToDrain(t *testing.T) {
+	f := newInferenceFixture(t)
+	if err := os.MkdirAll(f.models, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(f.models, "demo.gguf"), []byte("weights"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	engine := "#!/bin/sh\ntrap 'sleep 6; echo saved > drained; exit 0' TERM\necho up > up\nwhile :; do sleep 0.1; done\n"
+	if err := os.WriteFile(filepath.Join(f.project.Path, "ds4-server"), []byte(engine), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if code, saved, body := f.call(http.MethodPut, "/engine", f.config("demo-q2", "")); code != http.StatusOK || saved.RunCommand == "" {
+		t.Fatalf("save = %d %s", code, body)
+	}
+	if _, err := f.server.startProject(context.Background(), "engine", true); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _, _ = f.server.stopProject(context.Background(), "engine", true) })
+	deadline := time.Now().Add(10 * time.Second)
+	for {
+		if _, err := os.Stat(filepath.Join(f.project.Path, "up")); err == nil {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("engine never started")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	if _, err := f.server.stopProject(context.Background(), "engine", false); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(f.project.Path, "drained")); err != nil {
+		t.Fatalf("engine was killed before it finished: %v", err)
+	}
 }
 
 func TestInferenceRejectsInvalidRequests(t *testing.T) {

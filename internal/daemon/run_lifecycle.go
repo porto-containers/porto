@@ -16,8 +16,9 @@ import (
 
 const (
 	// A readiness body usually asks a model to generate, which outlasts the plain check on a cold start.
-	readinessBodyTimeout  = 5 * time.Minute
-	projectStopTimeout    = 30 * time.Second
+	readinessBodyTimeout = 5 * time.Minute
+	// Together with the signal fallback this stays under the CLI's one-minute request timeout.
+	projectStopTimeout    = 45 * time.Second
 	stopCommandOutputTail = 4096
 )
 

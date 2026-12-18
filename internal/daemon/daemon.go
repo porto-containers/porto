@@ -1613,6 +1613,9 @@ func (s *Server) startProjectWithOptions(ctx context.Context, name string, optio
 		}
 	}
 	if port == 0 {
+		if err := s.checkInferencePort(ctx, p); err != nil {
+			return p, err
+		}
 		preferred := p.PinnedPort
 		if preferred == 0 {
 			preferred = p.Port

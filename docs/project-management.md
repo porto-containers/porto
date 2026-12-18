@@ -146,7 +146,7 @@ Or expand the project in the dashboard and choose **Edit run configuration**.
   status code, not the response text. Pass an empty value to return to `GET`.
 - `--stop-command` runs in the project directory on `porto stop`, on restart and
   when the daemon shuts down. It gets `PORT` and `PORTO_PID`, the process ID that
-  Porto launched and, on macOS and Linux, its process group (`-$PORTO_PID`). If it fails, or the project is still running after 30 seconds
+  Porto launched and, on macOS and Linux, its process group (`-$PORTO_PID`). If it fails, or the project is still running after 45 seconds
   (5 seconds at daemon shutdown), Porto sends termination signals as usual.
   `porto kill` skips it. Without a stop command Porto already sends `SIGTERM` to
   the project's processes and kills them after 5 seconds, so set one only when
@@ -177,6 +177,11 @@ It turns on SSD streaming when a model needs more than three quarters of the
 machine's memory, and image input when the matching vision encoder is present.
 The server listens on `127.0.0.1`. The health check is either a response from
 `/v1/models` or a short answer from the model.
+
+Stopping gives ds4 up to 45 seconds to finish requests and save its KV cache,
+through a default stop command that `porto run-config` can replace. If you set a
+port and something else already uses it, Porto refuses to start instead of moving
+to another port, so it never loads a second copy of a model you started by hand.
 
 Downloads run ds4's script, which resumes interrupted files and verifies the
 checksums it knows. Most models need the Hugging Face CLI (`hf`). Downloading a
