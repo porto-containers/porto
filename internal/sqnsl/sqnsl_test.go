@@ -300,7 +300,8 @@ func TestExistingDaemonRequiresItsToken(t *testing.T) {
 		t.Fatalf("missing token error = %v", err)
 	}
 	path := filepath.Join(t.TempDir(), "token")
-	for value, accepted := range map[string]bool{strings.Repeat("x", 32): false, token + "\n": true} {
+	for _, value := range []string{strings.Repeat("x", 32), token + "\n"} {
+		accepted := strings.TrimSpace(value) == token
 		if err := os.WriteFile(path, []byte(value), 0o600); err != nil {
 			t.Fatal(err)
 		}
