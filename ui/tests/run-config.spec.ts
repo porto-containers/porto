@@ -15,7 +15,7 @@ test('project detail applies an inference preset and restores defaults', async (
     if (request.method() === 'POST' && path === '/api/projects/7/run-config') {
       const body = request.postDataJSON()
       posts.push(body)
-      project.runCommand = body.preset ? "./ds4-server -m '/models/demo.gguf' --port $PORT" : body.command
+      project.runCommand = body.preset ? "exec ./ds4-server -m '/models/demo.gguf' --port $PORT" : body.command
       project.readinessPath = body.readinessPath
       project.readinessBody = body.readinessBody
       project.stopCommand = body.stopCommand

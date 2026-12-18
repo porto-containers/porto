@@ -217,11 +217,15 @@ the preset:
 
 ```sh
 porto run-config ds4 \
-  --command './ds4-server -m model.gguf --ssd-streaming --host 127.0.0.1 --port $PORT' \
+  --command 'exec ./ds4-server -m model.gguf --ssd-streaming --host 127.0.0.1 --port $PORT' \
   --ready-path /v1/chat/completions \
   --ready-body '{"model":"demo","messages":[{"role":"user","content":"Say hi"}],"max_tokens":500}' \
-  --stop-command 'kill -TERM -- -$PORTO_PID'
+  --stop-command 'kill -s TERM -- -$PORTO_PID'
 ```
+
+On macOS and Linux, start a single server command with `exec`, as the presets do,
+so that Porto waits for the server itself to finish shutting down and not for the
+shell around it.
 
 Servers listen on `127.0.0.1`. The preset saves a plain command, which you can
 edit afterwards. The CLI checks that a GGUF file exists; from the dashboard, a

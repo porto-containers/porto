@@ -20,7 +20,7 @@ const (
 
 	// StopCommand lets ds4 drain requests and save its KV cache; without one, a
 	// project is killed after a few seconds.
-	StopCommand = "kill -TERM -- -$PORTO_PID"
+	StopCommand = "kill -s TERM -- -$PORTO_PID"
 
 	answerPath = "/v1/chat/completions"
 	// The answer itself is not checked, so a few tokens prove that the model generates.

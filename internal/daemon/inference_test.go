@@ -130,7 +130,7 @@ func TestInferenceDownloadAppliesTheSelectedModel(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := "./ds4-server -m '" + filepath.Join(f.models, "demo.gguf") + "' --host 127.0.0.1 --port $PORT --vision '" + filepath.Join(f.models, "eyes.gguf") + "' --ssd-streaming"
+	want := "exec ./ds4-server -m '" + filepath.Join(f.models, "demo.gguf") + "' --host 127.0.0.1 --port $PORT --vision '" + filepath.Join(f.models, "eyes.gguf") + "' --ssd-streaming"
 	if project.RunCommand != want || project.ReadinessPath != "/v1/models" || project.PinnedPort != 8080 {
 		t.Fatalf("project = %+v, want command %s", project, want)
 	}
@@ -219,7 +219,8 @@ func TestInferenceStopWaitsForTheEngineToDrain(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Join(f.project.Path, "drained")); err != nil {
-		t.Fatalf("engine was killed before it finished: %v", err)
+		lines, logErr := f.server.store.Logs(context.Background(), f.project.ID, 20)
+		t.Fatalf("engine was killed before it finished: %v; logs = %+v, %v", err, lines, logErr)
 	}
 }
 

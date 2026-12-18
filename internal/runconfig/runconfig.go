@@ -150,6 +150,11 @@ func resolvePreset(project app.Project, request Request) (string, string, error)
 		return "", "", err
 	}
 	parts := []string{preset.executable}
+	if runtime.GOOS != "windows" {
+		// Some shells, such as Ubuntu's dash, otherwise stay as a wrapper that exits
+		// on SIGTERM while the engine is still shutting down.
+		parts = []string{"exec", preset.executable}
+	}
 	if preset.modelFlag != "" {
 		parts = append(parts, preset.modelFlag)
 	}

@@ -20,13 +20,17 @@ func TestApplyPresetBuildsLaunchCommandAndReadiness(t *testing.T) {
 		t.Fatal(err)
 	}
 	port := portVariable(runtime.GOOS)
+	launch := "exec "
+	if runtime.GOOS == "windows" {
+		launch = ""
+	}
 	tests := []struct {
 		request Request
 		command string
 		ready   string
 	}{
-		{Request{Preset: "ds4", Model: "demo model.gguf", Arguments: "--ssd-streaming"}, "./ds4-server -m " + quoted + " --host 127.0.0.1 --port " + port + " --ssd-streaming", "/v1/models"},
-		{Request{Preset: "llama.cpp", Model: model}, "llama-server -m " + quoted + " --host 127.0.0.1 --port " + port, "/health"},
+		{Request{Preset: "ds4", Model: "demo model.gguf", Arguments: "--ssd-streaming"}, launch + "./ds4-server -m " + quoted + " --host 127.0.0.1 --port " + port + " --ssd-streaming", "/v1/models"},
+		{Request{Preset: "llama.cpp", Model: model}, launch + "llama-server -m " + quoted + " --host 127.0.0.1 --port " + port, "/health"},
 		{Request{Preset: "vllm", Model: "example/demo", ReadinessPath: pointer("/v1/models")}, "", "/v1/models"},
 	}
 	for _, test := range tests {
