@@ -82,6 +82,7 @@ CREATE TABLE IF NOT EXISTS projects (
  readiness_path TEXT NOT NULL DEFAULT '',
  readiness_body TEXT NOT NULL DEFAULT '',
  stop_command TEXT NOT NULL DEFAULT '',
+ inference_config TEXT NOT NULL DEFAULT '',
  port INTEGER DEFAULT 0,
  pinned_port INTEGER DEFAULT 0,
  hostname TEXT DEFAULT '',
@@ -240,6 +241,7 @@ CREATE TABLE IF NOT EXISTS registries (
 		"readiness_path":   "TEXT NOT NULL DEFAULT ''",
 		"readiness_body":   "TEXT NOT NULL DEFAULT ''",
 		"stop_command":     "TEXT NOT NULL DEFAULT ''",
+		"inference_config": "TEXT NOT NULL DEFAULT ''",
 		"base_hostname":    "TEXT NOT NULL DEFAULT ''",
 		"source_path":      "TEXT NOT NULL DEFAULT ''",
 		"managed_instance": "INTEGER NOT NULL DEFAULT 0",
@@ -520,6 +522,18 @@ func (s *Store) SetRunConfig(ctx context.Context, id int64, config app.Project) 
 		return sql.ErrNoRows
 	}
 	return nil
+}
+
+// InferenceConfig returns the JSON saved by the Inference page, or an empty string.
+func (s *Store) InferenceConfig(ctx context.Context, id int64) (string, error) {
+	var value string
+	err := s.db.QueryRowContext(ctx, `SELECT inference_config FROM projects WHERE id=?`, id).Scan(&value)
+	return value, err
+}
+
+func (s *Store) SetInferenceConfig(ctx context.Context, id int64, value string) error {
+	_, err := s.db.ExecContext(ctx, `UPDATE projects SET inference_config=? WHERE id=?`, value, id)
+	return err
 }
 
 func (s *Store) SetHostname(ctx context.Context, name, host string) error {

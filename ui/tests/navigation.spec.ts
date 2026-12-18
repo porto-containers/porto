@@ -9,7 +9,7 @@ const navigation: Array<{
   pages: Destination[]
   sections?: Array<{ name: string; pages: Destination[] }>
 }> = [
-  { name: 'Development', pages: [['localhost-ing', 'localhost-ing'], ['applications', 'Applications'], ['databases', 'Databases Soon']] },
+  { name: 'Development', pages: [['localhost-ing', 'localhost-ing'], ['applications', 'Applications'], ['inference', 'Inference'], ['databases', 'Databases Soon']] },
   {
     name: 'Containers', pages: [['containers', 'Containers'], ['networks', 'Networks']],
     sections: [

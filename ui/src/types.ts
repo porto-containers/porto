@@ -52,6 +52,59 @@ export type RunConfig = {
   restartRequired: boolean
 }
 
+export type InferenceConfig = {
+  modelsDir: string
+  model: string
+  vision: boolean
+  ssdStreaming: boolean
+  contextTokens: number
+  readiness: 'server' | 'answer'
+  arguments: string
+}
+
+export type InferenceModel = {
+  id: string
+  kind: 'model' | 'vision'
+  file: string
+  description: string
+  sizeBytes: number
+  residentBytes: number
+  visionId: string
+  available: boolean
+}
+
+export type InferenceDownload = {
+  status: 'running' | 'succeeded' | 'failed' | 'canceled'
+  targets: string[]
+  current: string
+  message: string
+  percent?: number
+  startedAt: string
+}
+
+export type InferenceEngine = {
+  projectId: number
+  name: string
+  path: string
+  status: string
+  port: number
+  pinnedPort: number
+  runCommand: string
+  built: boolean
+  saved: boolean
+  freeBytes: number
+  config: InferenceConfig
+  models: InferenceModel[]
+  download?: InferenceDownload
+  error?: string
+}
+
+export type InferenceInventory = {
+  supported: boolean
+  memoryBytes: number
+  engines: InferenceEngine[]
+}
+
 export type Settings = {
   cleanupLocalMerged: boolean
   cleanupRemoteMerged: boolean
@@ -950,6 +1003,7 @@ export type RouteID =
   | 'extensions'
   | 'localhost-ing'
   | 'applications'
+  | 'inference'
   | 'containers'
   | 'images'
   | 'builds'

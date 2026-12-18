@@ -101,7 +101,7 @@ when needed; each link still opens a separate, focused page.
 
 | Section | Group | Pages |
 | --- | --- | --- |
-| Development | Direct links | localhost-ing, Applications, Databases (Soon) |
+| Development | Direct links | localhost-ing, Applications, Inference, Databases (Soon) |
 | Containers | Direct links | Containers, Networks |
 | Containers | Images & builds | Images, Builds |
 | Containers | Storage & data | Volumes, Storage tools, Migrate runtime data |

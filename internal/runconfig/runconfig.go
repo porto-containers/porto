@@ -224,6 +224,9 @@ func validateReadinessBody(body string) error {
 	return nil
 }
 
+// ShellQuote quotes a path for the shell that runs project commands on this host.
+func ShellQuote(value string) (string, error) { return shellQuote(runtime.GOOS, value) }
+
 func shellQuote(goos, value string) (string, error) {
 	if goos == "windows" {
 		if strings.ContainsAny(value, `"%`) {

@@ -604,7 +604,7 @@ func TestOpenAddsRunConfigToExistingDatabase(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, column := range []string{"run_command", "readiness_path", "readiness_body", "stop_command"} {
+	for _, column := range []string{"run_command", "readiness_path", "readiness_body", "stop_command", "inference_config"} {
 		if _, err := st.db.Exec("ALTER TABLE projects DROP COLUMN " + column); err != nil {
 			t.Fatal(err)
 		}

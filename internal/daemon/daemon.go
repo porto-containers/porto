@@ -139,6 +139,7 @@ type Server struct {
 	cleanupUnstored    *app.DockerCleanupRun
 	runtimeMu          sync.Mutex
 	runtimeContext     context.Context
+	inference          inferenceDownloads
 	runtimeOps         sync.WaitGroup
 	runtimeOpsMu       sync.Mutex
 	runtimeClosing     bool
@@ -578,6 +579,7 @@ func (s *Server) shutdown(servers ...*http.Server) error {
 	s.runtimeClosing = true
 	s.runtimeOpsMu.Unlock()
 	cleanupContext, cancelCleanup := context.WithTimeout(context.Background(), runtimeOperationTimeout)
+	shutdownErrors = append(shutdownErrors, s.inference.close(cleanupContext))
 	if s.extensions != nil {
 		shutdownErrors = append(shutdownErrors, s.extensions.Close(cleanupContext))
 	}
@@ -879,6 +881,7 @@ func (s *Server) routes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/projects/{name}/sendbox/stop", s.guardProjectOperation(s.stopSendbox))
 	mux.HandleFunc("GET /api/projects/{name}/logs", s.logs)
 	mux.HandleFunc("POST /api/projects/{name}/logs/clear", s.clearLogs)
+	s.inferenceRoutes(mux)
 	s.runtimeRoutes(mux)
 	s.imageAnalysisRoutes(mux)
 	s.deliveryRoutes(mux)

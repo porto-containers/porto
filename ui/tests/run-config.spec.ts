@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test'
+import { idleDashboard } from './dashboardMocks'
 
 test('project detail applies an inference preset and restores defaults', async ({ page }) => {
   const project = {
@@ -21,16 +22,7 @@ test('project detail applies an inference preset and restores defaults', async (
       return route.fulfill({ contentType: 'application/json', body: JSON.stringify({ project: project.name, detectedCommand: 'make', runCommand: project.runCommand, readinessPath: project.readinessPath || '/', readinessBody: project.readinessBody, stopCommand: project.stopCommand, restartRequired: false }) })
     }
     const values: Record<string, unknown> = {
-      '/api/environments': [{
-        id: 'local', name: 'This machine', backend: 'local', address: 'loopback', identity: 'synthetic-run-config',
-        capabilities: [], labels: {}, state: 'online', revision: 1, revoked: false, remoteRevoked: false, owned: true,
-      }],
-      '/api/settings': { dockerEnabled: false, kubernetesEnabled: false, vmsEnabled: false, theme: 'dark', protectedBranches: [] },
-      '/api/docker/status': { available: false, enabled: false, context: 'synthetic-run-config' },
-      '/api/docker/cleanup': { enabled: false, dockerEnabled: false, runs: [] },
-      '/api/docker/containers/snapshot': { instanceId: 'synthetic-run-config', revision: 1, available: false, stale: false, containers: [], capabilities: {} },
-      '/api/kubernetes/status': { available: false, enabled: false },
-      '/api/integrations/tailscale': { installed: false, ready: false, message: 'Not installed', exposures: [] },
+      ...idleDashboard('synthetic-run-config'),
       '/api/projects': [project],
       '/api/run-presets': [{
         id: 'ds4', name: 'DwarfStar (ds4)', description: 'Runs ./ds4-server.', modelKind: 'file',

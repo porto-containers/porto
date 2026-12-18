@@ -21,6 +21,7 @@ export type IconName =
   | 'secrets'
   | 'nodes'
   | 'databases'
+  | 'inference'
   | 'machines'
   | 'diagnostics'
   | 'activity'
@@ -78,6 +79,7 @@ export function Icon({ name }: { name: IconName }) {
       {name === 'secrets' && <><rect x="5" y="10" width="14" height="10" rx="2" /><path d="M8 10V7a4 4 0 0 1 8 0v3m-4 4v2" /></>}
       {name === 'nodes' && <path d="M5 5h5v5H5Zm9 0h5v5h-5ZM5 14h5v5H5Zm9 0h5v5h-5Z" />}
       {name === 'databases' && <path d="M5 6c0-2 3-3 7-3s7 1 7 3v12c0 2-3 3-7 3s-7-1-7-3Zm0 0c0 2 3 3 7 3s7-1 7-3M5 12c0 2 3 3 7 3s7-1 7-3" />}
+      {name === 'inference' && <><rect x="7" y="7" width="10" height="10" rx="1" /><path d="M10 7V4m4 3V4m-4 16v-3m4 3v-3M7 10H4m3 4H4m16-4h-3m3 4h-3" /></>}
       {name === 'machines' && <path d="M4 5h16v10H4Zm4 14h8m-4-4v4M4 9h16" />}
       {name === 'diagnostics' && <><path d="M4 12h4l2-5 4 10 2-5h4" /><path d="M7 4h10M7 20h10" /></>}
       {name === 'activity' && <path d="M3 12h4l2-7 4 14 2-7h6" />}

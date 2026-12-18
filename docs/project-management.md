@@ -158,7 +158,35 @@ Or expand the project in the dashboard and choose **Edit run configuration**.
 
 ### AI inference engines
 
-Presets build the command and readiness path for a local model server. The
+The dashboard's **Inference** page (under **Development**) sets up and runs
+[ds4](https://github.com/antirez/ds4) on macOS and Linux without typing flags:
+
+1. Clone and build ds4, then add its folder. Checkouts Porto already discovered
+   appear on their own.
+2. Choose a models folder. Porto starts with the folder that `ds4flash.gguf`
+   links to, or `gguf` in the checkout. **Check folder** saves the form and looks
+   for models.
+3. Choose a model. The list comes from the checkout's `download_model.sh`, so
+   updating ds4 updates it. Models found in the folder are listed first, including
+   other GGUF files. Detection goes by file name, not by checksum.
+4. Select **Save and start**, or **Download** when the model is missing. Nothing is
+   downloaded before you select that button.
+
+The page shows the size, the free disk space and ds4's own notes for each model.
+It turns on SSD streaming when a model needs more than three quarters of the
+machine's memory, and image input when the matching vision encoder is present.
+The server listens on `127.0.0.1`. The health check is either a response from
+`/v1/models` or a short answer from the model.
+
+Downloads run ds4's script, which resumes interrupted files and verifies the
+checksums it knows. Most models need the Hugging Face CLI (`hf`). Downloading a
+model also points `ds4flash.gguf` at it. Canceling, or stopping the daemon, keeps
+partial files. Starting from this page does not run `git pull`, because a new
+ds4 version has to be rebuilt first. The page is local only and is not available
+for remote environments.
+
+For other engines, or from the command line, use a preset. Presets build the
+command and readiness path for a local model server. The
 engine must already be installed or built; Porto does not download engines or
 models.
 
