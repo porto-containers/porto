@@ -40,32 +40,39 @@ type LogLine struct {
 }
 
 type Settings struct {
-	CleanupLocalMerged        bool     `json:"cleanupLocalMerged"`
-	CleanupRemoteMerged       bool     `json:"cleanupRemoteMerged"`
-	PruneRemoteTracking       bool     `json:"pruneRemoteTracking"`
-	ProtectedBranches         []string `json:"protectedBranches"`
-	SQLNotSoLiteEnabled       bool     `json:"sqlNotSoLiteEnabled"`
-	EtcqliteEnabled           bool     `json:"etcqliteEnabled"`
-	KillSwitchEnabled         bool     `json:"killSwitchEnabled"`
-	SendboxEnabled            bool     `json:"sendboxEnabled"`
-	DockerEnabled             bool     `json:"dockerEnabled"`
-	DockerAutoPruneEnabled    bool     `json:"dockerAutoPruneEnabled"`
-	KubernetesEnabled         bool     `json:"kubernetesEnabled"`
-	KubeconfigDirectory       string   `json:"kubeconfigDirectory"`
-	KubeconfigActiveDirectory string   `json:"kubeconfigActiveDirectory,omitempty"`
-	KubeconfigStorageError    string   `json:"kubeconfigStorageError,omitempty"`
-	KubeconfigRestartRequired bool     `json:"kubeconfigRestartRequired,omitempty"`
-	VMsEnabled                bool     `json:"vmsEnabled"`
-	InterfaceDensity          string   `json:"interfaceDensity"`
-	Theme                     string   `json:"theme"`
-	ReduceMotion              bool     `json:"reduceMotion"`
-	TerminalFontSize          int      `json:"terminalFontSize"`
-	TerminalLineHeight        float64  `json:"terminalLineHeight"`
-	TerminalCursorBlink       bool     `json:"terminalCursorBlink"`
-	TerminalScrollback        int      `json:"terminalScrollback"`
-	LogRetentionDays          int      `json:"logRetentionDays"`
-	LogMaxFileMB              int      `json:"logMaxFileMB"`
-	LogMaxTotalMB             int      `json:"logMaxTotalMB"`
+	CleanupLocalMerged  bool     `json:"cleanupLocalMerged"`
+	CleanupRemoteMerged bool     `json:"cleanupRemoteMerged"`
+	PruneRemoteTracking bool     `json:"pruneRemoteTracking"`
+	ProtectedBranches   []string `json:"protectedBranches"`
+	SQLNotSoLiteEnabled bool     `json:"sqlNotSoLiteEnabled"`
+	EtcqliteEnabled     bool     `json:"etcqliteEnabled"`
+	// SQLNotSoLitePath, SQLNotSoLiteURL and SQLNotSoLiteTokenFile point at an
+	// sql-not-so-lite installation that Porto did not create. Empty is automatic.
+	SQLNotSoLitePath      string `json:"sqlNotSoLitePath"`
+	SQLNotSoLiteURL       string `json:"sqlNotSoLiteURL"`
+	SQLNotSoLiteTokenFile string `json:"sqlNotSoLiteTokenFile"`
+	KillSwitchEnabled     bool   `json:"killSwitchEnabled"`
+	// KillSwitchPath is an existing killswitchctl, KillSwitch binary or app.
+	KillSwitchPath            string  `json:"killSwitchPath"`
+	SendboxEnabled            bool    `json:"sendboxEnabled"`
+	DockerEnabled             bool    `json:"dockerEnabled"`
+	DockerAutoPruneEnabled    bool    `json:"dockerAutoPruneEnabled"`
+	KubernetesEnabled         bool    `json:"kubernetesEnabled"`
+	KubeconfigDirectory       string  `json:"kubeconfigDirectory"`
+	KubeconfigActiveDirectory string  `json:"kubeconfigActiveDirectory,omitempty"`
+	KubeconfigStorageError    string  `json:"kubeconfigStorageError,omitempty"`
+	KubeconfigRestartRequired bool    `json:"kubeconfigRestartRequired,omitempty"`
+	VMsEnabled                bool    `json:"vmsEnabled"`
+	InterfaceDensity          string  `json:"interfaceDensity"`
+	Theme                     string  `json:"theme"`
+	ReduceMotion              bool    `json:"reduceMotion"`
+	TerminalFontSize          int     `json:"terminalFontSize"`
+	TerminalLineHeight        float64 `json:"terminalLineHeight"`
+	TerminalCursorBlink       bool    `json:"terminalCursorBlink"`
+	TerminalScrollback        int     `json:"terminalScrollback"`
+	LogRetentionDays          int     `json:"logRetentionDays"`
+	LogMaxFileMB              int     `json:"logMaxFileMB"`
+	LogMaxTotalMB             int     `json:"logMaxTotalMB"`
 	// LogSizeLimitsFromEnvironment reports that PORTO_LOG_MAX_FILE_MB or
 	// PORTO_LOG_MAX_TOTAL_MB override the stored limits for this daemon.
 	LogSizeLimitsFromEnvironment bool `json:"logSizeLimitsFromEnvironment,omitempty"`

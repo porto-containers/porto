@@ -191,6 +191,11 @@ func TestSettingsRoundTrip(t *testing.T) {
 		LogRetentionDays:    30,
 		LogMaxFileMB:        20,
 		LogMaxTotalMB:       120,
+
+		SQLNotSoLitePath:      "/opt/tools/sqnsl",
+		SQLNotSoLiteURL:       "http://127.0.0.1:9200",
+		SQLNotSoLiteTokenFile: "/opt/tools/token",
+		KillSwitchPath:        "/opt/tools/KillSwitch.app",
 	}
 	if err := st.SetSettings(context.Background(), want); err != nil {
 		t.Fatalf("save settings: %v", err)
@@ -276,6 +281,9 @@ INSERT INTO settings(id, protected_branches) VALUES(1, '["main"]');`)
 	}
 	if settings.KillSwitchEnabled {
 		t.Fatal("KillSwitch integration should default to disabled")
+	}
+	if settings.SQLNotSoLitePath != "" || settings.SQLNotSoLiteURL != "" || settings.SQLNotSoLiteTokenFile != "" || settings.KillSwitchPath != "" {
+		t.Fatalf("legacy settings gained integration locations: %+v", settings)
 	}
 	data, err := json.Marshal(settings)
 	if err != nil {

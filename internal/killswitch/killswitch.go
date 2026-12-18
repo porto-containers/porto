@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log"
 	"net"
 	"os"
 	"os/exec"
@@ -22,7 +23,14 @@ import (
 	"github.com/porto-containers/porto/internal/process"
 )
 
+// Installation management sources.
 const (
+	ManagedByPorto    = "porto"
+	ManagedByExternal = "external"
+)
+
+const (
+	cliName          = "killswitchctl"
 	sourceName       = "porto"
 	installScriptURL = "https://raw.githubusercontent.com/mbianchidev/kill-switch/main/install.sh"
 )
@@ -31,6 +39,7 @@ var (
 	ErrBusy         = errors.New("KillSwitch integration is busy")
 	ErrNotInstalled = errors.New("KillSwitch is not installed")
 	ErrUnsupported  = errors.New("KillSwitch integration is supported only on macOS")
+	ErrExternal     = errors.New("KillSwitch is already installed by something other than Porto")
 )
 
 type CommandOutput struct {
@@ -127,17 +136,21 @@ func (i *ScriptInstaller) Install(ctx context.Context) error {
 }
 
 type Status struct {
-	State           string    `json:"state"`
-	Message         string    `json:"message"`
-	UpdatedAt       time.Time `json:"updatedAt"`
-	Supported       bool      `json:"supported"`
-	Installed       bool      `json:"installed"`
-	BinaryPath      string    `json:"binaryPath,omitempty"`
-	Version         string    `json:"version,omitempty"`
-	AutoKillEnabled *bool     `json:"autoKillEnabled"`
-	UserPorts       []int     `json:"userPorts"`
-	SyncedPorts     []int     `json:"syncedPorts"`
-	EffectivePorts  []int     `json:"effectivePorts"`
+	State      string    `json:"state"`
+	Message    string    `json:"message"`
+	UpdatedAt  time.Time `json:"updatedAt"`
+	Supported  bool      `json:"supported"`
+	Installed  bool      `json:"installed"`
+	BinaryPath string    `json:"binaryPath,omitempty"`
+	// ManagedBy is external when Porto uses an installation it did not create.
+	ManagedBy string `json:"managedBy,omitempty"`
+	// Adoptable reports that Porto's installer can take over the existing copy.
+	Adoptable       bool   `json:"adoptable,omitempty"`
+	Version         string `json:"version,omitempty"`
+	AutoKillEnabled *bool  `json:"autoKillEnabled"`
+	UserPorts       []int  `json:"userPorts"`
+	SyncedPorts     []int  `json:"syncedPorts"`
+	EffectivePorts  []int  `json:"effectivePorts"`
 }
 
 type CLIStatus struct {
@@ -168,6 +181,12 @@ type Manager struct {
 	installer Installer
 	goos      string
 	homeDir   func() (string, error)
+	// systemPaths are install locations missing from a desktop app's PATH.
+	systemPaths []string
+
+	locationMu sync.Mutex
+	path       string
+	stateDir   string
 
 	operationMu sync.Mutex
 
@@ -181,7 +200,23 @@ type Manager struct {
 }
 
 func NewManager(runner Runner, installer Installer) *Manager {
-	return newManager(runtime.GOOS, runner, installer, os.UserHomeDir)
+	manager := newManager(runtime.GOOS, runner, installer, os.UserHomeDir)
+	manager.systemPaths = []string{"/opt/homebrew/bin/killswitchctl", "/usr/local/bin/killswitchctl", "/Applications/KillSwitch.app"}
+	return manager
+}
+
+// Configure selects an existing installation. An empty path detects one, and
+// stateDir records which installation Porto itself created.
+func (m *Manager) Configure(path, stateDir string) {
+	m.locationMu.Lock()
+	defer m.locationMu.Unlock()
+	m.path, m.stateDir = path, stateDir
+}
+
+func (m *Manager) location() (string, string) {
+	m.locationMu.Lock()
+	defer m.locationMu.Unlock()
+	return m.path, m.stateDir
 }
 
 func newManager(goos string, runner Runner, installer Installer, homeDir func() (string, error)) *Manager {
@@ -232,9 +267,10 @@ func (m *Manager) DisabledStatus() Status {
 	if binary, err := m.findBinary(); err == nil {
 		status.Installed = true
 		status.BinaryPath = binary
+		status.ManagedBy, status.Adoptable = m.ownership(binary)
 	} else {
 		status.Installed = false
-		status.BinaryPath = ""
+		status.BinaryPath, status.ManagedBy, status.Adoptable = "", "", false
 	}
 	return status
 }
@@ -285,7 +321,12 @@ func (m *Manager) RequestSync(ports []int, done func(Status, error)) error {
 	return nil
 }
 
-func (m *Manager) Install(ctx context.Context) (Status, error) {
+// Install never replaces an installation Porto did not create. With adopt, the
+// official installer may take over the copy in its own ~/bin location.
+func (m *Manager) Install(ctx context.Context, adopt bool) (Status, error) {
+	if err := m.CheckInstall(adopt); err != nil {
+		return m.Snapshot(), err
+	}
 	if !m.operationMu.TryLock() {
 		return m.Snapshot(), ErrBusy
 	}
@@ -443,6 +484,12 @@ func (m *Manager) install(ctx context.Context) (Status, error) {
 		err = fmt.Errorf("KillSwitch installer completed but killswitchctl is unavailable: %w", err)
 		return m.setFailure(err), err
 	}
+	if marker := m.markerPath(); marker != "" {
+		if err := config.WriteFileAtomic(marker, []byte(binary), 0o600); err != nil {
+			err = fmt.Errorf("record the KillSwitch installation: %w", err)
+			return m.setFailure(err), err
+		}
+	}
 	cli, err := m.readCLIStatus(ctx, binary)
 	if err != nil {
 		err = fmt.Errorf("KillSwitch installed but its CLI bridge is unavailable: %w", err)
@@ -486,29 +533,143 @@ func (m *Manager) ensureSupported() error {
 	return nil
 }
 
+// CheckInstall explains why an installation would touch a foreign copy.
+func (m *Manager) CheckInstall(adopt bool) error {
+	if err := m.ensureSupported(); err != nil {
+		return err
+	}
+	if path, _ := m.location(); path != "" {
+		return fmt.Errorf("%w; Porto uses the configured path %s. Clear it before installing", ErrExternal, path)
+	}
+	binary, err := m.findBinary()
+	if errors.Is(err, ErrNotInstalled) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	managedBy, adoptable := m.ownership(binary)
+	if managedBy == ManagedByPorto || (adopt && adoptable) {
+		return nil
+	}
+	if adoptable {
+		return fmt.Errorf("%w at %s. Porto uses it as is; pass --adopt to let Porto update it", ErrExternal, binary)
+	}
+	return fmt.Errorf("%w at %s. Porto uses it as is; update it with the tool that installed it", ErrExternal, binary)
+}
+
 func (m *Manager) findBinary() (string, error) {
 	if err := m.ensureSupported(); err != nil {
 		return "", err
 	}
-	if binary, err := m.runner.LookPath("killswitchctl"); err == nil {
+	if path, _ := m.location(); path != "" {
+		binary, err := m.resolve(path)
+		if err != nil {
+			return "", fmt.Errorf("configured KillSwitch path %s is not usable: %w", path, err)
+		}
 		return binary, nil
 	}
+	if binary, err := m.runner.LookPath(cliName); err == nil {
+		return binary, nil
+	}
+	candidates := []string{m.installerPath()}
+	candidates = append(candidates, m.systemPaths...)
+	if home, err := m.homeDir(); err == nil && home != "" {
+		candidates = append(candidates, filepath.Join(home, "Applications", "KillSwitch.app"))
+	}
+	for _, candidate := range candidates {
+		if candidate == "" {
+			continue
+		}
+		binary, err := m.resolve(candidate)
+		if err == nil {
+			return binary, nil
+		}
+		if !errors.Is(err, os.ErrNotExist) {
+			log.Printf("skip KillSwitch candidate %s: %v", candidate, err)
+		}
+	}
+	return "", ErrNotInstalled
+}
+
+// resolve returns a killswitchctl for a CLI, app bundle or standalone binary.
+// KillSwitch opens its window unless the executable is named killswitchctl, so
+// other names are reached through a link that Porto keeps in its state folder.
+func (m *Manager) resolve(path string) (string, error) {
+	target := path
+	if strings.EqualFold(filepath.Ext(path), ".app") {
+		target = filepath.Join(path, "Contents", "MacOS", "KillSwitch")
+	}
+	info, err := os.Stat(target)
+	if err != nil {
+		return "", err
+	}
+	if info.IsDir() || info.Mode().Perm()&0o111 == 0 {
+		return "", errors.New("it is not an executable file")
+	}
+	switch strings.ToLower(filepath.Base(target)) {
+	case cliName:
+		return target, nil
+	case "killswitch":
+		return m.link(target)
+	default:
+		return "", errors.New("select killswitchctl, the KillSwitch binary or KillSwitch.app")
+	}
+}
+
+func (m *Manager) link(target string) (string, error) {
+	_, stateDir := m.location()
+	if stateDir == "" {
+		return "", errors.New("Porto's state folder is unavailable")
+	}
+	link := filepath.Join(stateDir, cliName)
+	if current, err := os.Readlink(link); err == nil && current == target {
+		return link, nil
+	}
+	if err := os.MkdirAll(stateDir, 0o700); err != nil {
+		return "", fmt.Errorf("create KillSwitch state folder: %w", err)
+	}
+	if err := os.Remove(link); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return "", fmt.Errorf("replace KillSwitch link: %w", err)
+	}
+	if err := os.Symlink(target, link); err != nil && !errors.Is(err, os.ErrExist) {
+		return "", fmt.Errorf("link KillSwitch CLI: %w", err)
+	}
+	return link, nil
+}
+
+// installerPath is where the official script installs the CLI.
+func (m *Manager) installerPath() string {
 	home, err := m.homeDir()
 	if err != nil || home == "" {
-		return "", ErrNotInstalled
+		return ""
 	}
-	binary := filepath.Join(home, "bin", "killswitchctl")
-	info, err := os.Stat(binary)
-	if err != nil || info.IsDir() || info.Mode().Perm()&0o111 == 0 {
-		return "", ErrNotInstalled
+	return filepath.Join(home, "bin", cliName)
+}
+
+func (m *Manager) markerPath() string {
+	_, stateDir := m.location()
+	if stateDir == "" {
+		return ""
 	}
-	return binary, nil
+	return filepath.Join(stateDir, "installed-by-porto")
+}
+
+func (m *Manager) ownership(binary string) (managedBy string, adoptable bool) {
+	if marker := m.markerPath(); marker != "" {
+		if data, err := os.ReadFile(marker); err == nil && string(data) == binary {
+			return ManagedByPorto, false
+		}
+	}
+	configured, _ := m.location()
+	return ManagedByExternal, configured == "" && binary == m.installerPath()
 }
 
 func (m *Manager) readyStatus(binary string, cli CLIStatus, message string) Status {
 	userPorts, _ := normalizePorts(cli.UserPorts)
 	effectivePorts, _ := normalizePorts(cli.EffectivePorts)
 	syncedPorts, _ := normalizePorts(cli.IntegrationPorts[sourceName])
+	managedBy, adoptable := m.ownership(binary)
 	return Status{
 		State:           "ready",
 		Message:         message,
@@ -516,6 +677,8 @@ func (m *Manager) readyStatus(binary string, cli CLIStatus, message string) Stat
 		Supported:       true,
 		Installed:       true,
 		BinaryPath:      binary,
+		ManagedBy:       managedBy,
+		Adoptable:       adoptable,
 		Version:         cli.Version,
 		AutoKillEnabled: cli.AutoKillEnabled,
 		UserPorts:       userPorts,
@@ -542,12 +705,12 @@ func (m *Manager) setFailure(err error) Status {
 	if errors.Is(err, ErrUnsupported) {
 		status.State = "unsupported"
 		status.Installed = false
-		status.BinaryPath = ""
+		status.BinaryPath, status.ManagedBy, status.Adoptable = "", "", false
 	}
 	if errors.Is(err, ErrNotInstalled) {
 		status.State = "missing"
 		status.Installed = false
-		status.BinaryPath = ""
+		status.BinaryPath, status.ManagedBy, status.Adoptable = "", "", false
 		status.Message = "KillSwitch is not installed. Install it to enable port sync and cleanup."
 	}
 	m.setStatus(status)

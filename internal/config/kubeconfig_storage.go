@@ -15,22 +15,27 @@ import (
 const kubeconfigLocationFile = "kubeconfig-location.json"
 
 func NormalizeKubeconfigDirectory(value string) (string, error) {
+	return NormalizePath("kubeconfig folder", value)
+}
+
+// NormalizePath expands ~/ and requires an absolute path. Empty stays empty.
+func NormalizePath(label, value string) (string, error) {
 	value = strings.TrimSpace(value)
 	if value == "" {
 		return "", nil
 	}
 	if strings.ContainsAny(value, "\x00\r\n") {
-		return "", errors.New("kubeconfig folder must not contain control characters")
+		return "", errors.New(label + " must not contain control characters")
 	}
 	if value == "~" || strings.HasPrefix(value, "~/") || strings.HasPrefix(value, `~\`) {
 		home, err := os.UserHomeDir()
 		if err != nil {
-			return "", fmt.Errorf("resolve kubeconfig folder home: %w", err)
+			return "", fmt.Errorf("resolve %s home: %w", label, err)
 		}
 		value = filepath.Join(home, strings.TrimLeft(value[1:], `/\`))
 	}
 	if !filepath.IsAbs(value) {
-		return "", errors.New("kubeconfig folder must be an absolute path or start with ~/")
+		return "", errors.New(label + " must be an absolute path or start with ~/")
 	}
 	return filepath.Clean(value), nil
 }

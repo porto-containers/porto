@@ -117,8 +117,12 @@ CREATE TABLE IF NOT EXISTS settings (
  prune_remote_tracking INTEGER NOT NULL DEFAULT 1,
  protected_branches TEXT NOT NULL,
  sql_not_so_lite_enabled INTEGER NOT NULL DEFAULT 0,
+ sql_not_so_lite_path TEXT NOT NULL DEFAULT '',
+ sql_not_so_lite_url TEXT NOT NULL DEFAULT '',
+ sql_not_so_lite_token_file TEXT NOT NULL DEFAULT '',
  etcqlite_enabled INTEGER NOT NULL DEFAULT 0,
  kill_switch_enabled INTEGER NOT NULL DEFAULT 0,
+ kill_switch_path TEXT NOT NULL DEFAULT '',
  sendbox_enabled INTEGER NOT NULL DEFAULT 0,
  docker_enabled INTEGER NOT NULL DEFAULT 1,
  docker_auto_prune_enabled INTEGER NOT NULL DEFAULT 1,
@@ -176,6 +180,11 @@ CREATE TABLE IF NOT EXISTS registries (
 	}
 	if err := s.ensureSettingsColumn("sql_not_so_lite_enabled", "INTEGER NOT NULL DEFAULT 0"); err != nil {
 		return err
+	}
+	for _, column := range []string{"sql_not_so_lite_path", "sql_not_so_lite_url", "sql_not_so_lite_token_file", "kill_switch_path"} {
+		if err := s.ensureSettingsColumn(column, "TEXT NOT NULL DEFAULT ''"); err != nil {
+			return err
+		}
 	}
 	if err := s.ensureSettingsColumn("etcqlite_enabled", "INTEGER NOT NULL DEFAULT 0"); err != nil {
 		return err
@@ -542,15 +551,19 @@ func (s *Store) Settings(ctx context.Context) (app.Settings, error) {
 	var dockerEnabled, dockerAutoPruneEnabled, kubernetesEnabled, vmsEnabled int
 	var reduceMotion, terminalCursorBlink int
 	var protected string
-	err := s.db.QueryRowContext(ctx, `SELECT cleanup_local_merged,cleanup_remote_merged,prune_remote_tracking,protected_branches,sql_not_so_lite_enabled,etcqlite_enabled,kill_switch_enabled,sendbox_enabled,docker_enabled,docker_auto_prune_enabled,kubernetes_enabled,kubeconfig_directory,vms_enabled,interface_density,theme,reduce_motion,terminal_font_size,terminal_line_height,terminal_cursor_blink,terminal_scrollback,log_retention_days,log_max_file_mb,log_max_total_mb FROM settings WHERE id=1`).
+	err := s.db.QueryRowContext(ctx, `SELECT cleanup_local_merged,cleanup_remote_merged,prune_remote_tracking,protected_branches,sql_not_so_lite_enabled,sql_not_so_lite_path,sql_not_so_lite_url,sql_not_so_lite_token_file,etcqlite_enabled,kill_switch_enabled,kill_switch_path,sendbox_enabled,docker_enabled,docker_auto_prune_enabled,kubernetes_enabled,kubeconfig_directory,vms_enabled,interface_density,theme,reduce_motion,terminal_font_size,terminal_line_height,terminal_cursor_blink,terminal_scrollback,log_retention_days,log_max_file_mb,log_max_total_mb FROM settings WHERE id=1`).
 		Scan(
 			&cleanupLocal,
 			&cleanupRemote,
 			&prune,
 			&protected,
 			&sqlNotSoLiteEnabled,
+			&settings.SQLNotSoLitePath,
+			&settings.SQLNotSoLiteURL,
+			&settings.SQLNotSoLiteTokenFile,
 			&etcqliteEnabled,
 			&killSwitchEnabled,
+			&settings.KillSwitchPath,
 			&sendboxEnabled,
 			&dockerEnabled,
 			&dockerAutoPruneEnabled,
@@ -628,14 +641,18 @@ func (s *Store) SetSettings(ctx context.Context, settings app.Settings) error {
 	if err := tx.QueryRowContext(ctx, `SELECT docker_auto_prune_enabled FROM settings WHERE id=1`).Scan(&previousAutoPrune); err != nil {
 		return err
 	}
-	_, err = tx.ExecContext(ctx, `UPDATE settings SET cleanup_local_merged=?,cleanup_remote_merged=?,prune_remote_tracking=?,protected_branches=?,sql_not_so_lite_enabled=?,etcqlite_enabled=?,kill_switch_enabled=?,sendbox_enabled=?,docker_enabled=?,docker_auto_prune_enabled=?,kubernetes_enabled=?,kubeconfig_directory=?,vms_enabled=?,interface_density=?,theme=?,reduce_motion=?,terminal_font_size=?,terminal_line_height=?,terminal_cursor_blink=?,terminal_scrollback=?,log_retention_days=?,log_max_file_mb=?,log_max_total_mb=? WHERE id=1`,
+	_, err = tx.ExecContext(ctx, `UPDATE settings SET cleanup_local_merged=?,cleanup_remote_merged=?,prune_remote_tracking=?,protected_branches=?,sql_not_so_lite_enabled=?,sql_not_so_lite_path=?,sql_not_so_lite_url=?,sql_not_so_lite_token_file=?,etcqlite_enabled=?,kill_switch_enabled=?,kill_switch_path=?,sendbox_enabled=?,docker_enabled=?,docker_auto_prune_enabled=?,kubernetes_enabled=?,kubeconfig_directory=?,vms_enabled=?,interface_density=?,theme=?,reduce_motion=?,terminal_font_size=?,terminal_line_height=?,terminal_cursor_blink=?,terminal_scrollback=?,log_retention_days=?,log_max_file_mb=?,log_max_total_mb=? WHERE id=1`,
 		boolInt(settings.CleanupLocalMerged),
 		boolInt(settings.CleanupRemoteMerged),
 		boolInt(settings.PruneRemoteTracking),
 		string(protected),
 		boolInt(settings.SQLNotSoLiteEnabled),
+		settings.SQLNotSoLitePath,
+		settings.SQLNotSoLiteURL,
+		settings.SQLNotSoLiteTokenFile,
 		boolInt(settings.EtcqliteEnabled),
 		boolInt(settings.KillSwitchEnabled),
+		settings.KillSwitchPath,
 		boolInt(settings.SendboxEnabled),
 		boolInt(settings.DockerEnabled),
 		boolInt(settings.DockerAutoPruneEnabled),

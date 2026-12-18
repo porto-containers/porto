@@ -49,6 +49,7 @@ import (
 	"github.com/porto-containers/porto/internal/networking"
 	"github.com/porto-containers/porto/internal/operations"
 	"github.com/porto-containers/porto/internal/ports"
+	"github.com/porto-containers/porto/internal/postgres"
 	"github.com/porto-containers/porto/internal/process"
 	"github.com/porto-containers/porto/internal/providers"
 	"github.com/porto-containers/porto/internal/registries"
@@ -144,6 +145,7 @@ type Server struct {
 	runtimeActive      int
 	kubernetes         *kubernetes.Manager
 	kubeAdmin          *kubeadmin.Manager
+	postgres           *postgres.Manager
 	clusters           *kubernetes.ClusterProvisioner
 	autoscaling        kubernetesAutoscalingService
 	kubeconfigErr      error
@@ -257,7 +259,6 @@ func New(st *store.Store, ui fs.FS) *Server {
 			},
 		},
 		readinessDelay: projectReadinessInterval,
-		sqnsl:          sqnsl.NewManager(nil),
 		killSwitch:     killswitch.NewManager(nil, nil),
 		userHomeDir:    os.UserHomeDir,
 		docker:         dockerManager,
@@ -278,6 +279,7 @@ func New(st *store.Store, ui fs.FS) *Server {
 	if st != nil {
 		syncRoot = st.Directory()
 	}
+	server.sqnsl = sqnsl.NewManager(filepath.Join(syncRoot, "sql-not-so-lite"), nil)
 	server.syncShares = syncshares.New(syncRoot, runner, dockerManager.SynchronizedShareProvider())
 	server.imageAnalysis = imageanalysis.New(filepath.Join(syncRoot, "image-analysis"), dockerManager, nil)
 	server.operations = operations.New(filepath.Join(syncRoot, "operations"))
@@ -287,6 +289,7 @@ func New(st *store.Store, ui fs.FS) *Server {
 			server.etcqliteErr = fmt.Errorf("read Etcqlite opt-in setting: %w", err)
 		} else {
 			server.etcqlite.SetEnabled(settings.EtcqliteEnabled)
+			server.configureIntegrations(settings)
 		}
 	}
 	clusterProvisioner.SetEtcqliteProvider(server.etcqlite)
@@ -300,6 +303,7 @@ func New(st *store.Store, ui fs.FS) *Server {
 	}
 	server.delivery = delivery.New(filepath.Join(syncRoot, "delivery"), st, deliveryBackend{server}, server.operations, nil, nil)
 	server.kubeAdmin = kubeadmin.New(filepath.Join(syncRoot, "kubernetes-administration"), server.kubernetes, server.operations, nil, nil)
+	server.postgres = postgres.New(server.kubernetes, server.operations)
 	if integration, ok := server.compose.(*compose.Integration); ok {
 		integration.SetDefinitionResolver(server.delivery.DefinitionPath)
 	}
@@ -603,6 +607,11 @@ func (s *Server) shutdown(servers ...*http.Server) error {
 			shutdownErrors = append(shutdownErrors, err)
 		}
 	}
+	if s.sqnsl != nil {
+		if err := s.sqnsl.Close(); err != nil {
+			shutdownErrors = append(shutdownErrors, err)
+		}
+	}
 	if s.nativeFiles != nil {
 		if err := s.nativeFiles.Close(cleanupContext); err != nil {
 			shutdownErrors = append(shutdownErrors, err)
@@ -855,6 +864,7 @@ func (s *Server) routes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/integrations/sendbox", s.sendboxStatus)
 	s.tailscaleRoutes(mux)
 	s.etcqliteRoutes(mux)
+	s.databaseRoutes(mux)
 	mux.HandleFunc("GET /api/tls", s.tlsStatus)
 	mux.HandleFunc("POST /api/tls/renew", s.renewTLS)
 	s.platformRoutes(mux)
@@ -998,10 +1008,18 @@ func (s *Server) setSettings(w http.ResponseWriter, r *http.Request) {
 			slog.Error("Unable to apply diagnostic log size limits", "fileMB", settings.LogMaxFileMB, "totalMB", settings.LogMaxTotalMB, "error", err)
 		}
 	}
-	if settings.SQLNotSoLiteEnabled && !current.SQLNotSoLiteEnabled {
+	s.configureIntegrations(settings)
+	if settings.SQLNotSoLiteEnabled && (!current.SQLNotSoLiteEnabled || sqnsl.OptionsFrom(settings) != sqnsl.OptionsFrom(current)) {
 		s.syncSQLNotSoLite(r.Context())
 	}
-	if settings.KillSwitchEnabled != current.KillSwitchEnabled {
+	if !settings.SQLNotSoLiteEnabled && current.SQLNotSoLiteEnabled {
+		go func() {
+			if err := s.sqnsl.Disconnect(); err != nil {
+				log.Printf("stop managed sql-not-so-lite: %v", err)
+			}
+		}()
+	}
+	if settings.KillSwitchEnabled != current.KillSwitchEnabled || settings.KillSwitchPath != current.KillSwitchPath {
 		s.syncKillSwitch(r.Context())
 	}
 	writeJSON(w, s.kubeconfigSettings(settings))
@@ -1011,6 +1029,18 @@ func normalizeSettings(settings app.Settings) (app.Settings, error) {
 	var err error
 	settings.KubeconfigDirectory, err = config.NormalizeKubeconfigDirectory(settings.KubeconfigDirectory)
 	if err != nil {
+		return settings, err
+	}
+	for label, path := range map[string]*string{
+		"sql-not-so-lite binary":     &settings.SQLNotSoLitePath,
+		"sql-not-so-lite token file": &settings.SQLNotSoLiteTokenFile,
+		"KillSwitch path":            &settings.KillSwitchPath,
+	} {
+		if *path, err = config.NormalizePath(label, *path); err != nil {
+			return settings, err
+		}
+	}
+	if settings.SQLNotSoLiteURL, err = sqnsl.NormalizeURL(settings.SQLNotSoLiteURL); err != nil {
 		return settings, err
 	}
 	settings.KubeconfigActiveDirectory = ""
@@ -1105,6 +1135,16 @@ func (s *Server) killSwitchStatus(w http.ResponseWriter, r *http.Request) {
 func (s *Server) installKillSwitch(w http.ResponseWriter, r *http.Request) {
 	if !s.killSwitch.Snapshot().Supported {
 		http.Error(w, killswitch.ErrUnsupported.Error(), http.StatusBadRequest)
+		return
+	}
+	var request struct {
+		Adopt bool `json:"adopt"`
+	}
+	if r.ContentLength != 0 && !decodeRuntimeJSON(w, r, &request) {
+		return
+	}
+	if err := s.killSwitch.CheckInstall(request.Adopt); err != nil {
+		http.Error(w, err.Error(), killSwitchHTTPStatus(err))
 		return
 	}
 	if !s.killSwitch.StartInstall(func(_ killswitch.Status, err error) {
@@ -2795,7 +2835,7 @@ func killSwitchHTTPStatus(err error) int {
 	switch {
 	case errors.Is(err, killswitch.ErrUnsupported):
 		return http.StatusBadRequest
-	case errors.Is(err, killswitch.ErrNotInstalled), errors.Is(err, killswitch.ErrBusy):
+	case errors.Is(err, killswitch.ErrNotInstalled), errors.Is(err, killswitch.ErrBusy), errors.Is(err, killswitch.ErrExternal):
 		return http.StatusConflict
 	default:
 		return http.StatusInternalServerError

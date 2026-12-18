@@ -4,7 +4,10 @@ import (
 	"context"
 	"errors"
 	"os"
+	"path/filepath"
 	"reflect"
+	"runtime"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -174,26 +177,132 @@ func TestCleanupParsesSharedEngineResult(t *testing.T) {
 	}
 }
 
-func TestInstallVerifiesCLIStatus(t *testing.T) {
-	installer := &fakeInstaller{}
-	runner := &fakeRunner{
-		paths: map[string]string{"killswitchctl": "/Users/test/bin/killswitchctl"},
-		run: func(_ string, _ []string) (CommandOutput, error) {
-			return CommandOutput{
-				Stdout: []byte(`{"version":"1.4.0","autoKillEnabled":true,"userPorts":[],"integrationPorts":{},"effectivePorts":[]}`),
-			}, nil
-		},
-	}
-	manager := newManager("darwin", runner, installer, func() (string, error) {
-		return "/Users/test", nil
-	})
+const readyJSON = `{"version":"1.4.0","autoKillEnabled":true,"userPorts":[],"integrationPorts":{},"effectivePorts":[]}`
 
-	status, err := manager.Install(context.Background())
-	if err != nil {
-		t.Fatalf("install: %v", err)
+func readyRunner() *fakeRunner {
+	return &fakeRunner{paths: map[string]string{}, run: func(string, []string) (CommandOutput, error) {
+		return CommandOutput{Stdout: []byte(readyJSON)}, nil
+	}}
+}
+
+func writeExecutable(t *testing.T, path string) string {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		t.Fatal(err)
 	}
-	if installer.calls != 1 || !status.Installed || status.Version != "1.4.0" {
-		t.Fatalf("installer calls = %d, status = %+v", installer.calls, status)
+	if err := os.WriteFile(path, []byte("synthetic"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
+// locatedManager has an isolated home, state folder and system location.
+func locatedManager(t *testing.T, installer Installer) (manager *Manager, home, system string) {
+	t.Helper()
+	if runtime.GOOS == "windows" {
+		t.Skip("Unix permission bits and links are not portable to Windows")
+	}
+	root := t.TempDir()
+	home, system = filepath.Join(root, "home"), filepath.Join(root, "system")
+	manager = newManager("darwin", readyRunner(), installer, func() (string, error) { return home, nil })
+	manager.systemPaths = []string{filepath.Join(system, "killswitchctl"), filepath.Join(system, "KillSwitch.app")}
+	manager.Configure("", filepath.Join(root, "state"))
+	return manager, home, system
+}
+
+type installerFunc func() error
+
+func (f installerFunc) Install(context.Context) error { return f() }
+
+func TestInstallRecordsPortoOwnershipAndAllowsUpdates(t *testing.T) {
+	calls := 0
+	var home string
+	manager, home, _ := locatedManager(t, installerFunc(func() error {
+		calls++
+		writeExecutable(t, filepath.Join(home, "bin", "killswitchctl"))
+		return nil
+	}))
+	for range 2 {
+		status, err := manager.Install(context.Background(), false)
+		if err != nil || !status.Installed || status.Version != "1.4.0" || status.ManagedBy != ManagedByPorto {
+			t.Fatalf("status = %+v, err = %v", status, err)
+		}
+	}
+	if calls != 2 {
+		t.Fatalf("installer calls = %d", calls)
+	}
+}
+
+func TestExistingInstallationIsUsedButNeverOverwritten(t *testing.T) {
+	installer := &fakeInstaller{}
+	manager, home, system := locatedManager(t, installer)
+	external := writeExecutable(t, filepath.Join(system, "killswitchctl"))
+	status, err := manager.Sync(context.Background(), []int{41001})
+	if err != nil || status.BinaryPath != external || status.ManagedBy != ManagedByExternal || status.Adoptable {
+		t.Fatalf("status = %+v, err = %v", status, err)
+	}
+	for _, adopt := range []bool{false, true} {
+		if _, err := manager.Install(context.Background(), adopt); !errors.Is(err, ErrExternal) {
+			t.Fatalf("adopt=%t error = %v", adopt, err)
+		}
+	}
+	if err := os.Remove(external); err != nil {
+		t.Fatal(err)
+	}
+
+	script := writeExecutable(t, filepath.Join(home, "bin", "killswitchctl"))
+	if status := manager.DisabledStatus(); status.BinaryPath != script || !status.Adoptable {
+		t.Fatalf("status = %+v", status)
+	}
+	if _, err := manager.Install(context.Background(), false); !errors.Is(err, ErrExternal) || installer.calls != 0 {
+		t.Fatalf("calls = %d, error = %v", installer.calls, err)
+	}
+	if status, err := manager.Install(context.Background(), true); err != nil || installer.calls != 1 || status.ManagedBy != ManagedByPorto {
+		t.Fatalf("adopted status = %+v, calls = %d, err = %v", status, installer.calls, err)
+	}
+}
+
+func TestExistingAppRunsHeadlessThroughLink(t *testing.T) {
+	manager, _, system := locatedManager(t, &fakeInstaller{})
+	binary := writeExecutable(t, filepath.Join(system, "KillSwitch.app", "Contents", "MacOS", "KillSwitch"))
+	status, err := manager.Probe(context.Background())
+	if err != nil || filepath.Base(status.BinaryPath) != "killswitchctl" {
+		t.Fatalf("status = %+v, err = %v", status, err)
+	}
+	if target, err := os.Readlink(status.BinaryPath); err != nil || target != binary {
+		t.Fatalf("link target = %q, err = %v", target, err)
+	}
+}
+
+func TestConfiguredPathIsAuthoritative(t *testing.T) {
+	installer := &fakeInstaller{}
+	manager, _, system := locatedManager(t, installer)
+	writeExecutable(t, filepath.Join(system, "killswitchctl"))
+	_, stateDir := manager.location()
+	custom := t.TempDir()
+
+	moved := writeExecutable(t, filepath.Join(custom, "first", "KillSwitch"))
+	for _, target := range []string{moved, writeExecutable(t, filepath.Join(custom, "second", "KillSwitch"))} {
+		manager.Configure(target, stateDir)
+		status, err := manager.Probe(context.Background())
+		if err != nil || status.ManagedBy != ManagedByExternal {
+			t.Fatalf("status = %+v, err = %v", status, err)
+		}
+		if linked, err := os.Readlink(status.BinaryPath); err != nil || linked != target {
+			t.Fatalf("link target = %q, want %q, err = %v", linked, target, err)
+		}
+	}
+	for _, path := range []string{filepath.Join(custom, "missing", "killswitchctl"), writeExecutable(t, filepath.Join(custom, "wrapper")), custom} {
+		manager.Configure(path, stateDir)
+		if _, err := manager.Probe(context.Background()); err == nil || !strings.Contains(err.Error(), "configured KillSwitch path") {
+			t.Fatalf("path %s error = %v", path, err)
+		}
+		if _, err := manager.Install(context.Background(), true); !errors.Is(err, ErrExternal) {
+			t.Fatalf("path %s install error = %v", path, err)
+		}
+	}
+	if installer.calls != 0 {
+		t.Fatalf("installer calls = %d", installer.calls)
 	}
 }
 
