@@ -101,7 +101,7 @@ when needed; each link still opens a separate, focused page.
 
 | Section | Group | Pages |
 | --- | --- | --- |
-| Development | Direct links | localhost-ing, Applications, Databases |
+| Development | Direct links | localhost-ing, Applications, Inference, Databases |
 | Containers | Direct links | Containers, Networks |
 | Containers | Images & builds | Images, Builds |
 | Containers | Storage & data | Volumes, Storage tools, Migrate runtime data |
@@ -255,8 +255,8 @@ Change **System settings → Keep logs for** to retain between 1 and 365 days.
 The same window applies to:
 
 - diagnostic archives in `logs/`, compressed or not;
-- project process output stored in `porto.db` (`porto logs`), deleted
-  per line after the window;
+- project process output stored in `porto.db` (`porto logs`), including model
+  servers from the Inference page, deleted per line after the window;
 - desktop update installer logs and helper copies in `updates/<version>/`
   (`*.install.log`, `apply-update-<pid>.sh` or `.ps1`), plus version folders
   they leave empty.
@@ -267,6 +267,14 @@ versions are cleaned on the next start. Only files with Porto's own names are
 removed; symlinks, unrelated files and downloaded update packages are kept.
 Interrupted ZIP or state writes (`*.tmp-<pid>`) are removed on daemon start
 and their source logs are compressed again.
+
+Stored project output is also limited by size: each project keeps at most the
+**Keep all diagnostic logs under (MB)** amount (50 MB by default), and its oldest
+lines are deleted first as new output arrives. The limit is per project, so a
+busy one does not push out another's logs. `porto.db` reuses the freed space but
+does not shrink on disk. Progress displays that redraw one line are stored once,
+in their final state, and a single line over 1 MiB is cut with a
+`[truncated N bytes]` marker.
 
 The default level is **debug**. Set `PORTO_LOG_LEVEL` to `debug`, `info`, `warn`,
 or `error` in the environment that launches Porto to change verbosity. Restart
@@ -286,7 +294,7 @@ remain visible on stderr, and a desktop-launched daemon keeps writing after the
 desktop exits.
 This application log is separate from project/container logs; `porto logs` and
 the dashboard's project-log clearing controls do not modify it, although both
-follow the same retention window.
+follow the same retention window and total size limit.
 
 For cross-runtime health checks, redacted local support bundles, and narrowly
 scoped repairs, see [Diagnostics and repair](diagnostics.md).

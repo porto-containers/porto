@@ -48,7 +48,7 @@ import type {
 
 const KNOWN_ROUTES: RouteID[] = [
   'environments', 'extensions',
-  'localhost-ing', 'applications', 'containers', 'images', 'builds', 'volumes', 'networks',
+  'localhost-ing', 'applications', 'inference', 'containers', 'images', 'builds', 'volumes', 'networks',
   'docker-storage',
   'migration',
   'kubernetes', 'kubernetes-admin', 'kubernetes-rbac', 'helm', 'gitops', 'deployments', 'pods', 'services', 'jobs', 'cronjobs', 'port-forwards',
@@ -58,6 +58,7 @@ const KNOWN_ROUTES: RouteID[] = [
 const DockerStorage = lazy(async () => ({ default: (await import('./pages/DockerStorage')).DockerStorage }))
 const Migration = lazy(async () => ({ default: (await import('./pages/Migration')).Migration }))
 const Applications = lazy(async () => ({ default: (await import('./pages/Applications')).Applications }))
+const Inference = lazy(async () => ({ default: (await import('./pages/Inference')).Inference }))
 const KubernetesAdmin = lazy(async () => ({ default: (await import('./pages/KubernetesAdmin')).KubernetesAdmin }))
 const Helm = lazy(async () => ({ default: (await import('./pages/Helm')).Helm }))
 const GitOps = lazy(async () => ({ default: (await import('./pages/GitOps')).GitOps }))
@@ -239,6 +240,7 @@ function AppShell() {
 
         {route === 'localhost-ing' && <LocalhostIng settings={settings} sendboxStatus={sendbox.data} kubeContext={activeKubeContext} />}
         {route === 'applications' && <Suspense fallback={<p role="status">Loading application delivery...</p>}><Applications /></Suspense>}
+        {route === 'inference' && <Suspense fallback={<p role="status">Loading inference engines...</p>}><Inference /></Suspense>}
         {route === 'containers' && <Containers key={`containers:${dockerMode}`} />}
         {route === 'images' && <Images key={`images:${dockerMode}`} />}
         {route === 'builds' && (dockerMode === 'linux' ? <Builds /> : <NativeWindowsBoundary title="Windows image builds" />)}

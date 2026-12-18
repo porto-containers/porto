@@ -3,6 +3,8 @@ package process
 import (
 	"bufio"
 	"context"
+	"errors"
+	"fmt"
 	"io"
 	"os"
 	"os/exec"
@@ -26,16 +28,32 @@ type Running struct {
 }
 
 func ShellCommand(ctx context.Context, dir, command string, port int) (*exec.Cmd, io.ReadCloser, io.ReadCloser, error) {
-	shell, flag := "/bin/sh", "-c"
-	if runtime.GOOS == "windows" {
-		shell, flag = "cmd", "/C"
-	}
+	shell, flag := systemShell()
 	cmd, stdout, stderr, err := Command(ctx, dir, shell, flag, command)
 	if err != nil {
 		return nil, nil, nil, err
 	}
-	cmd.Env = append(os.Environ(), "PORT="+itoa(port), "PORTO_PORT="+itoa(port))
+	cmd.Env = portEnvironment(port)
 	return cmd, stdout, stderr, nil
+}
+
+// NewShellCommand is ShellCommand for callers that collect the output themselves.
+func NewShellCommand(ctx context.Context, dir, command string, port int) *exec.Cmd {
+	shell, flag := systemShell()
+	cmd := NewCommand(ctx, dir, shell, flag, command)
+	cmd.Env = portEnvironment(port)
+	return cmd
+}
+
+func systemShell() (string, string) {
+	if runtime.GOOS == "windows" {
+		return "cmd", "/C"
+	}
+	return "/bin/sh", "-c"
+}
+
+func portEnvironment(port int) []string {
+	return append(os.Environ(), "PORT="+itoa(port), "PORTO_PORT="+itoa(port))
 }
 
 func Command(ctx context.Context, dir, name string, args ...string) (*exec.Cmd, io.ReadCloser, io.ReadCloser, error) {
@@ -52,16 +70,56 @@ func Command(ctx context.Context, dir, name string, args ...string) (*exec.Cmd, 
 	return cmd, stdout, stderr, nil
 }
 
+const maxStreamLine = 1024 * 1024
+
+// Stream calls fn for each output line. Like a terminal, a carriage return
+// restarts the line, so a progress display yields only its final state. A line
+// over maxStreamLine is cut rather than stopping the reader, because an unread
+// pipe would block the process that writes to it.
 func Stream(r io.Reader, fn func(string) error) error {
-	s := bufio.NewScanner(r)
-	buf := make([]byte, 0, 64*1024)
-	s.Buffer(buf, 1024*1024)
-	for s.Scan() {
-		if err := fn(s.Text()); err != nil {
+	reader := bufio.NewReaderSize(r, 64*1024)
+	var line []byte
+	dropped := 0
+	returned := false
+	emit := func() error {
+		text := string(line)
+		if dropped > 0 {
+			text += fmt.Sprintf(" [truncated %d bytes]", dropped)
+		}
+		line, dropped, returned = line[:0], 0, false
+		return fn(text)
+	}
+	for {
+		b, err := reader.ReadByte()
+		if err != nil {
+			if len(line) > 0 {
+				if emitErr := emit(); emitErr != nil {
+					return emitErr
+				}
+			}
+			if errors.Is(err, io.EOF) {
+				return nil
+			}
 			return err
 		}
+		switch {
+		case b == '\n':
+			if err := emit(); err != nil {
+				return err
+			}
+		case b == '\r':
+			returned = true
+		default:
+			if returned {
+				line, dropped, returned = line[:0], 0, false
+			}
+			if len(line) < maxStreamLine {
+				line = append(line, b)
+			} else {
+				dropped++
+			}
+		}
 	}
-	return s.Err()
 }
 
 func itoa(v int) string {

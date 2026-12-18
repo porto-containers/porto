@@ -18,8 +18,9 @@ import (
 )
 
 type Store struct {
-	db   *sql.DB
-	path string
+	db        *sql.DB
+	path      string
+	logBudget logBudget
 }
 
 type KubernetesRoute struct {
@@ -78,6 +79,11 @@ CREATE TABLE IF NOT EXISTS projects (
  path TEXT NOT NULL UNIQUE,
  strategy TEXT NOT NULL,
  command TEXT NOT NULL,
+ run_command TEXT NOT NULL DEFAULT '',
+ readiness_path TEXT NOT NULL DEFAULT '',
+ readiness_body TEXT NOT NULL DEFAULT '',
+ stop_command TEXT NOT NULL DEFAULT '',
+ inference_config TEXT NOT NULL DEFAULT '',
  port INTEGER DEFAULT 0,
  pinned_port INTEGER DEFAULT 0,
  hostname TEXT DEFAULT '',
@@ -241,6 +247,11 @@ CREATE TABLE IF NOT EXISTS registries (
 		return err
 	}
 	for name, definition := range map[string]string{
+		"run_command":      "TEXT NOT NULL DEFAULT ''",
+		"readiness_path":   "TEXT NOT NULL DEFAULT ''",
+		"readiness_body":   "TEXT NOT NULL DEFAULT ''",
+		"stop_command":     "TEXT NOT NULL DEFAULT ''",
+		"inference_config": "TEXT NOT NULL DEFAULT ''",
 		"base_hostname":    "TEXT NOT NULL DEFAULT ''",
 		"source_path":      "TEXT NOT NULL DEFAULT ''",
 		"managed_instance": "INTEGER NOT NULL DEFAULT 0",
@@ -303,7 +314,7 @@ hostname=CASE WHEN projects.hostname='' OR projects.hostname=? THEN excluded.hos
 }
 
 func (s *Store) ListProjects(ctx context.Context) ([]app.Project, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT id,name,path,strategy,command,port,pinned_port,hostname,base_hostname,source_path,managed_instance,instance_branch,pid,status,auto_start,last_started,updated_at FROM projects ORDER BY name,managed_instance,instance_branch`)
+	rows, err := s.db.QueryContext(ctx, `SELECT `+projectColumns+` FROM projects ORDER BY name,managed_instance,instance_branch`)
 	if err != nil {
 		return nil, err
 	}
@@ -320,22 +331,22 @@ func (s *Store) ListProjects(ctx context.Context) ([]app.Project, error) {
 }
 
 func (s *Store) GetProject(ctx context.Context, name string) (app.Project, error) {
-	row := s.db.QueryRowContext(ctx, `SELECT id,name,path,strategy,command,port,pinned_port,hostname,base_hostname,source_path,managed_instance,instance_branch,pid,status,auto_start,last_started,updated_at FROM projects WHERE name=? OR id=CAST(? AS INTEGER) ORDER BY CASE WHEN id=CAST(? AS INTEGER) THEN 0 ELSE 1 END LIMIT 1`, name, name, name)
+	row := s.db.QueryRowContext(ctx, `SELECT `+projectColumns+` FROM projects WHERE name=? OR id=CAST(? AS INTEGER) ORDER BY CASE WHEN id=CAST(? AS INTEGER) THEN 0 ELSE 1 END LIMIT 1`, name, name, name)
 	return scanProject(row)
 }
 
 func (s *Store) GetProjectByID(ctx context.Context, id int64) (app.Project, error) {
-	row := s.db.QueryRowContext(ctx, `SELECT id,name,path,strategy,command,port,pinned_port,hostname,base_hostname,source_path,managed_instance,instance_branch,pid,status,auto_start,last_started,updated_at FROM projects WHERE id=?`, id)
+	row := s.db.QueryRowContext(ctx, `SELECT `+projectColumns+` FROM projects WHERE id=?`, id)
 	return scanProject(row)
 }
 
 func (s *Store) GetProjectByPath(ctx context.Context, path string) (app.Project, error) {
-	row := s.db.QueryRowContext(ctx, `SELECT id,name,path,strategy,command,port,pinned_port,hostname,base_hostname,source_path,managed_instance,instance_branch,pid,status,auto_start,last_started,updated_at FROM projects WHERE path=?`, canonicalProjectPath(path))
+	row := s.db.QueryRowContext(ctx, `SELECT `+projectColumns+` FROM projects WHERE path=?`, canonicalProjectPath(path))
 	return scanProject(row)
 }
 
 func (s *Store) GetProjectByHostname(ctx context.Context, hostname string) (app.Project, error) {
-	row := s.db.QueryRowContext(ctx, `SELECT id,name,path,strategy,command,port,pinned_port,hostname,base_hostname,source_path,managed_instance,instance_branch,pid,status,auto_start,last_started,updated_at FROM projects WHERE hostname=?`, hostname)
+	row := s.db.QueryRowContext(ctx, `SELECT `+projectColumns+` FROM projects WHERE hostname=?`, hostname)
 	return scanProject(row)
 }
 
@@ -503,6 +514,35 @@ func (s *Store) SetRuntime(ctx context.Context, id int64, status string, pid, po
 
 func (s *Store) SetPinnedPort(ctx context.Context, name string, port int) error {
 	_, err := s.db.ExecContext(ctx, `UPDATE projects SET pinned_port=?, port=CASE WHEN status='running' THEN port ELSE ? END, updated_at=? WHERE name=? OR id=CAST(? AS INTEGER)`, port, port, time.Now().UTC().Format(time.RFC3339Nano), name, name)
+	return err
+}
+
+// SetRunConfig stores the launch, readiness and stop overrides of config; empty values restore the defaults.
+func (s *Store) SetRunConfig(ctx context.Context, id int64, config app.Project) error {
+	result, err := s.db.ExecContext(ctx, `UPDATE projects SET run_command=?, readiness_path=?, readiness_body=?, stop_command=?, updated_at=? WHERE id=?`,
+		config.RunCommand, config.ReadinessPath, config.ReadinessBody, config.StopCommand, time.Now().UTC().Format(time.RFC3339Nano), id)
+	if err != nil {
+		return err
+	}
+	changed, err := result.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if changed == 0 {
+		return sql.ErrNoRows
+	}
+	return nil
+}
+
+// InferenceConfig returns the JSON saved by the Inference page, or an empty string.
+func (s *Store) InferenceConfig(ctx context.Context, id int64) (string, error) {
+	var value string
+	err := s.db.QueryRowContext(ctx, `SELECT inference_config FROM projects WHERE id=?`, id).Scan(&value)
+	return value, err
+}
+
+func (s *Store) SetInferenceConfig(ctx context.Context, id int64, value string) error {
+	_, err := s.db.ExecContext(ctx, `UPDATE projects SET inference_config=? WHERE id=?`, value, id)
 	return err
 }
 
@@ -958,8 +998,15 @@ func (s *Store) hostnameAvailable(ctx context.Context, hostname string) (bool, e
 }
 
 func (s *Store) AddLog(ctx context.Context, id int64, stream, line string) error {
-	_, err := s.db.ExecContext(ctx, `INSERT INTO logs(project_id, stream, line, created_at) VALUES(?,?,?,?)`, id, stream, line, time.Now().UTC().Format(time.RFC3339Nano))
-	return err
+	if _, err := s.db.ExecContext(ctx, `INSERT INTO logs(project_id, stream, line, created_at) VALUES(?,?,?,?)`, id, stream, line, time.Now().UTC().Format(time.RFC3339Nano)); err != nil {
+		return err
+	}
+	if limit := s.logBudget.add(id, int64(len(line))+logRowOverhead); limit > 0 {
+		if _, err := s.trimLogs(ctx, id, limit); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func (s *Store) Logs(ctx context.Context, id int64, limit int) ([]app.LogLine, error) {
@@ -1007,21 +1054,9 @@ func (s *Store) logs(ctx context.Context, id int64, stream string, limit int) ([
 // how many it removed. It deletes per project so each range uses the
 // (project_id, created_at) index.
 func (s *Store) PruneLogsBefore(ctx context.Context, cutoff time.Time) (int64, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT DISTINCT project_id FROM logs`)
+	projects, err := s.projectsWithLogs(ctx)
 	if err != nil {
-		return 0, fmt.Errorf("list projects with logs: %w", err)
-	}
-	var projects []int64
-	for rows.Next() {
-		var id int64
-		if err := rows.Scan(&id); err != nil {
-			_ = rows.Close()
-			return 0, fmt.Errorf("list projects with logs: %w", err)
-		}
-		projects = append(projects, id)
-	}
-	if err := errors.Join(rows.Err(), rows.Close()); err != nil {
-		return 0, fmt.Errorf("list projects with logs: %w", err)
+		return 0, err
 	}
 	// Stored times are RFC 3339 with trimmed fractions; a fixed nine-digit
 	// fraction keeps the text comparison exact.
@@ -1041,6 +1076,26 @@ func (s *Store) PruneLogsBefore(ctx context.Context, cutoff time.Time) (int64, e
 	return removed, nil
 }
 
+func (s *Store) projectsWithLogs(ctx context.Context) ([]int64, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT DISTINCT project_id FROM logs`)
+	if err != nil {
+		return nil, fmt.Errorf("list projects with logs: %w", err)
+	}
+	var projects []int64
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			_ = rows.Close()
+			return nil, fmt.Errorf("list projects with logs: %w", err)
+		}
+		projects = append(projects, id)
+	}
+	if err := errors.Join(rows.Err(), rows.Close()); err != nil {
+		return nil, fmt.Errorf("list projects with logs: %w", err)
+	}
+	return projects, nil
+}
+
 func (s *Store) ClearLogs(ctx context.Context, id int64, stream string) (int64, error) {
 	query := `DELETE FROM logs WHERE project_id=?`
 	args := []any{id}
@@ -1055,13 +1110,15 @@ func (s *Store) ClearLogs(ctx context.Context, id int64, stream string) (int64, 
 	return result.RowsAffected()
 }
 
+const projectColumns = `id,name,path,strategy,command,run_command,readiness_path,readiness_body,stop_command,port,pinned_port,hostname,base_hostname,source_path,managed_instance,instance_branch,pid,status,auto_start,last_started,updated_at`
+
 type scanner interface{ Scan(dest ...any) error }
 
 func scanProject(row scanner) (app.Project, error) {
 	var p app.Project
 	var auto, managed int
 	var last, updated string
-	err := row.Scan(&p.ID, &p.Name, &p.Path, &p.Strategy, &p.Command, &p.Port, &p.PinnedPort, &p.Hostname, &p.BaseHostname, &p.SourcePath, &managed, &p.Branch, &p.PID, &p.Status, &auto, &last, &updated)
+	err := row.Scan(&p.ID, &p.Name, &p.Path, &p.Strategy, &p.Command, &p.RunCommand, &p.ReadinessPath, &p.ReadinessBody, &p.StopCommand, &p.Port, &p.PinnedPort, &p.Hostname, &p.BaseHostname, &p.SourcePath, &managed, &p.Branch, &p.PID, &p.Status, &auto, &last, &updated)
 	if err != nil {
 		return p, err
 	}
@@ -1174,7 +1231,7 @@ func (s *Store) migrateProjectPaths() error {
 	}
 	defer tx.Rollback()
 
-	rows, err := tx.Query(`SELECT id,name,path,strategy,command,port,pinned_port,hostname,pid,status,auto_start,last_started,updated_at
+	rows, err := tx.Query(`SELECT id,name,path,strategy,command,run_command,readiness_path,readiness_body,stop_command,port,pinned_port,hostname,pid,status,auto_start,last_started,updated_at
 FROM projects ORDER BY id`)
 	if err != nil {
 		return err
@@ -1185,6 +1242,10 @@ FROM projects ORDER BY id`)
 		path        string
 		strategy    string
 		command     string
+		runCommand  string
+		readyPath   string
+		readyBody   string
+		stopCommand string
 		port        int
 		pinnedPort  int
 		hostname    string
@@ -1203,6 +1264,10 @@ FROM projects ORDER BY id`)
 			&project.path,
 			&project.strategy,
 			&project.command,
+			&project.runCommand,
+			&project.readyPath,
+			&project.readyBody,
+			&project.stopCommand,
 			&project.port,
 			&project.pinnedPort,
 			&project.hostname,
@@ -1246,6 +1311,15 @@ FROM projects ORDER BY id`)
 			if keeper.pinnedPort == 0 && duplicate.pinnedPort != 0 {
 				keeper.pinnedPort = duplicate.pinnedPort
 			}
+			if keeper.runCommand == "" {
+				keeper.runCommand = duplicate.runCommand
+			}
+			if keeper.readyPath == "" && keeper.readyBody == "" {
+				keeper.readyPath, keeper.readyBody = duplicate.readyPath, duplicate.readyBody
+			}
+			if keeper.stopCommand == "" {
+				keeper.stopCommand = duplicate.stopCommand
+			}
 			if duplicate.autoStart == 1 {
 				keeper.autoStart = 1
 			}
@@ -1265,12 +1339,16 @@ FROM projects ORDER BY id`)
 			}
 		}
 		_, err := tx.Exec(`UPDATE projects SET
-name=?,path=?,strategy=?,command=?,port=?,pinned_port=?,hostname=?,pid=?,status=?,auto_start=?,last_started=?,updated_at=?
+name=?,path=?,strategy=?,command=?,run_command=?,readiness_path=?,readiness_body=?,stop_command=?,port=?,pinned_port=?,hostname=?,pid=?,status=?,auto_start=?,last_started=?,updated_at=?
 WHERE id=?`,
 			keeper.name,
 			canonical,
 			keeper.strategy,
 			keeper.command,
+			keeper.runCommand,
+			keeper.readyPath,
+			keeper.readyBody,
+			keeper.stopCommand,
 			keeper.port,
 			keeper.pinnedPort,
 			keeper.hostname,

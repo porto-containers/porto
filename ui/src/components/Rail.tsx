@@ -18,6 +18,7 @@ const NAV_GROUPS: NavGroup[] = [
     items: [
       { id: 'localhost-ing', label: 'localhost-ing', icon: 'localhost' },
       { id: 'applications', label: 'Applications', icon: 'deployments' },
+      { id: 'inference', label: 'Inference', icon: 'inference' },
       { id: 'databases', label: 'Databases', icon: 'databases' },
     ],
   },

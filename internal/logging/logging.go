@@ -121,6 +121,13 @@ func (s *Session) SizeLimitsFromEnvironment() bool {
 	return s.limitsFromEnvironment
 }
 
+// MaxTotalBytes returns the total cap in effect, including an environment override.
+func (s *Session) MaxTotalBytes() int64 {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.maxTotalBytes
+}
+
 // SetSizeLimitsMB applies stored size limits and immediately rotates or prunes
 // to honor them. It keeps environment overrides in place.
 func (s *Session) SetSizeLimitsMB(fileMB, totalMB int) error {

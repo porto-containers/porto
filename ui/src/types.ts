@@ -8,6 +8,10 @@ export type Project = {
   path: string
   strategy: string
   command: string
+  runCommand?: string
+  readinessPath?: string
+  readinessBody?: string
+  stopCommand?: string
   port: number
   pinnedPort: number
   hostname: string
@@ -26,6 +30,79 @@ export type Project = {
   sendboxConfigured: boolean
   sendboxStatus: string
   sendboxMessage: string
+}
+
+export type RunPreset = {
+  id: string
+  name: string
+  description: string
+  modelKind: 'file' | 'reference'
+  modelHint: string
+  argumentsHint: string
+  readinessPath: string
+}
+
+export type RunConfig = {
+  project: string
+  detectedCommand: string
+  runCommand: string
+  readinessPath: string
+  readinessBody: string
+  stopCommand: string
+  restartRequired: boolean
+}
+
+export type InferenceConfig = {
+  modelsDir: string
+  model: string
+  vision: boolean
+  ssdStreaming: boolean
+  contextTokens: number
+  readiness: 'server' | 'answer'
+  arguments: string
+}
+
+export type InferenceModel = {
+  id: string
+  kind: 'model' | 'vision'
+  file: string
+  description: string
+  sizeBytes: number
+  residentBytes: number
+  visionId: string
+  available: boolean
+}
+
+export type InferenceDownload = {
+  status: 'running' | 'succeeded' | 'failed' | 'canceled'
+  targets: string[]
+  current: string
+  message: string
+  percent?: number
+  startedAt: string
+}
+
+export type InferenceEngine = {
+  projectId: number
+  name: string
+  path: string
+  status: string
+  port: number
+  pinnedPort: number
+  runCommand: string
+  built: boolean
+  saved: boolean
+  freeBytes: number
+  config: InferenceConfig
+  models: InferenceModel[]
+  download?: InferenceDownload
+  error?: string
+}
+
+export type InferenceInventory = {
+  supported: boolean
+  memoryBytes: number
+  engines: InferenceEngine[]
 }
 
 export type Settings = {
@@ -936,6 +1013,7 @@ export type RouteID =
   | 'extensions'
   | 'localhost-ing'
   | 'applications'
+  | 'inference'
   | 'containers'
   | 'images'
   | 'builds'

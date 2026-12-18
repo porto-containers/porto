@@ -429,7 +429,7 @@ export function SettingsPage({
           <small id="log-size-hint" role={logSizeMessage !== '' ? 'alert' : undefined}>
             {logSizeOverridden
               ? 'PORTO_LOG_MAX_FILE_MB or PORTO_LOG_MAX_TOTAL_MB sets these limits for the running daemon. Remove them and restart Porto to edit here.'
-              : logSizeMessage || '1 MB is 1,000,000 bytes. Changes apply immediately: an oversized log rotates and the oldest archives are deleted, even inside the retention window.'}
+              : logSizeMessage || '1 MB is 1,000,000 bytes. Changes apply immediately: an oversized log rotates and the oldest archives are deleted, even inside the retention window. Each project\'s stored output is kept under the same total.'}
           </small>
           <div className="settingsActions">
             <button

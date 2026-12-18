@@ -164,6 +164,8 @@ func runCommandWithDiagnostics(args []string, diagnostics *logging.Session) erro
 		return branch(args[1:])
 	case "port":
 		return pinPort(args[1:])
+	case "run-config":
+		return runConfigCmd(args[1:])
 	case "kill-switch", "killswitch":
 		return killSwitchCmd(db, args[1:])
 	case "sendbox":
@@ -690,13 +692,19 @@ func daemonCmd(st *store.Store, args []string, diagnostics *logging.Session) err
 				app.MaximumLogRetentionDays,
 			)
 		}
+		st.SetLogLimit(app.DefaultLogMaxTotalMB * app.LogMegabyte)
 		server := daemon.New(st, dashboardFS())
 		if diagnostics != nil {
-			if err := diagnostics.SetSizeLimitsMB(settings.LogMaxFileMB, settings.LogMaxTotalMB); err != nil {
-				slog.Error("Unable to apply stored diagnostic log size limits; keeping the defaults",
+			applySizeLimits := func(fileMB, totalMB int) error {
+				err := diagnostics.SetSizeLimitsMB(fileMB, totalMB)
+				st.SetLogLimit(diagnostics.MaxTotalBytes())
+				return err
+			}
+			if err := applySizeLimits(settings.LogMaxFileMB, settings.LogMaxTotalMB); err != nil {
+				slog.Error("Unable to apply stored log size limits; keeping the defaults",
 					"fileMB", settings.LogMaxFileMB, "totalMB", settings.LogMaxTotalMB, "error", err)
 			}
-			server.SetLogSizeLimitUpdater(diagnostics.SetSizeLimitsMB, diagnostics.SizeLimitsFromEnvironment())
+			server.SetLogSizeLimitUpdater(applySizeLimits, diagnostics.SizeLimitsFromEnvironment())
 			if err := diagnostics.SetRetentionDays(settings.LogRetentionDays); err != nil {
 				slog.Error("Unable to apply diagnostic log retention", "days", settings.LogRetentionDays, "error", err)
 			}
@@ -803,6 +811,9 @@ Commands:
   porto wsl status|list|enable|disable|apply-mounts
   porto branch <project> <branch>
   porto port <project> <port>
+  porto run-config <project> [--command <command>] [--ready-path <path>] [--ready-body <json>] [--stop-command <command>] | --reset
+  porto run-config <project> --preset <id> --model <model> [--args <arguments>] [--ready-path <path>]
+  porto run-config --list-presets
   porto kill-switch status|install [--adopt]|sync|cleanup
   porto database postgres list|install-operator --context <name>
   porto database postgres create <name> --context <name> [--namespace default] [--instances 1] [--storage 1] [--version 18]

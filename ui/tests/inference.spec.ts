@@ -1,0 +1,100 @@
+import { expect, test, type Page } from '@playwright/test'
+import { idleDashboard } from './dashboardMocks'
+import type { InferenceEngine, InferenceInventory } from '../src/types'
+
+const GIB = 1024 ** 3
+
+function demoEngine(): InferenceEngine {
+  return {
+    projectId: 7, name: 'demo-engine', path: '/synthetic/demo-engine', status: 'stopped', port: 0, pinnedPort: 0,
+    runCommand: '', built: true, saved: false, freeBytes: 100 * GIB,
+    config: { modelsDir: '/synthetic/models', model: 'small-q2', vision: false, ssdStreaming: false, contextTokens: 0, readiness: 'server', arguments: '' },
+    models: [
+      { id: 'small-q2', kind: 'model', file: 'small.gguf', description: 'Small demo model.', sizeBytes: 10 * GIB, residentBytes: 10 * GIB, visionId: '', available: true },
+      { id: 'large-q2', kind: 'model', file: 'large.gguf', description: 'Large demo model.', sizeBytes: 80 * GIB, residentBytes: 60 * GIB, visionId: 'large-vision', available: false },
+      { id: 'large-vision', kind: 'vision', file: 'eyes.gguf', description: 'Demo encoder.', sizeBytes: GIB, residentBytes: GIB, visionId: '', available: false },
+    ],
+  }
+}
+
+async function mock(page: Page, inventory: InferenceInventory) {
+  const calls: Array<{ method: string; path: string; body: unknown }> = []
+  await page.route('**/api/**', async (route) => {
+    const request = route.request()
+    const url = new URL(request.url())
+    if (request.method() !== 'GET') {
+      const body = request.postData() ? request.postDataJSON() : null
+      calls.push({ method: request.method(), path: url.pathname + url.search, body })
+      const engine = inventory.engines[0]
+      if (engine && url.pathname.startsWith('/api/inference/engines/7')) {
+        if (request.method() === 'DELETE') engine.download = { ...engine.download!, status: 'canceled', message: 'Download canceled. Download again to resume.' }
+        else {
+          const { port, ...config } = body
+          engine.config = config
+          engine.pinnedPort = port
+          if (url.pathname.endsWith('/download')) engine.download = { status: 'running', targets: [config.model], current: config.model, message: 'model: 42%', percent: 42, startedAt: '2026-01-01T00:00:00Z' }
+        }
+      }
+      if (url.pathname === '/api/projects/7/start' && engine) { engine.status = 'running'; engine.port = 41000 }
+      return route.fulfill({ contentType: 'application/json', body: JSON.stringify(url.pathname === '/api/scan' ? { count: 1 } : engine ?? {}) })
+    }
+    const values: Record<string, unknown> = {
+      ...idleDashboard('synthetic-inference'),
+      '/api/inference/engines': inventory,
+    }
+    await route.fulfill({ contentType: 'application/json', body: JSON.stringify(values[url.pathname] ?? []) })
+  })
+  await page.goto('/#/inference')
+  return calls
+}
+
+test('starts a detected model with defaults', async ({ page }) => {
+  const calls = await mock(page, { supported: true, memoryBytes: 64 * GIB, engines: [demoEngine()] })
+  const panel = page.getByRole('region', { name: 'demo-engine' })
+  await expect(panel.getByLabel('Host')).toHaveValue('127.0.0.1')
+  await expect(panel.getByLabel('Health check')).toHaveValue('server')
+  await expect(panel.locator('optgroup[label="On this computer"] option')).toHaveText(['small-q2 · 10.0 GiB'])
+  await expect(panel.locator('optgroup[label="Available to download"] option')).toHaveText(['large-q2 · 80.0 GiB'])
+  await panel.getByLabel('Port').fill('8080')
+  await panel.getByLabel('Health check').selectOption('answer')
+  await panel.getByRole('button', { name: 'Save and start' }).click()
+  await expect(panel).toContainText('http://127.0.0.1:41000/v1')
+  expect(calls).toEqual([
+    { method: 'PUT', path: '/api/inference/engines/7', body: { modelsDir: '/synthetic/models', model: 'small-q2', vision: false, ssdStreaming: false, contextTokens: 0, readiness: 'answer', arguments: '', port: 8080 } },
+    { method: 'POST', path: '/api/projects/7/start?noPull=1', body: null },
+  ])
+})
+
+test('downloads a missing model only after confirmation and can cancel', async ({ page }) => {
+  const calls = await mock(page, { supported: true, memoryBytes: 64 * GIB, engines: [demoEngine()] })
+  const panel = page.getByRole('region', { name: 'demo-engine' })
+  await panel.getByRole('combobox', { name: /^Model/ }).selectOption('large-q2')
+  await expect(panel.getByLabel('SSD streaming')).toBeChecked()
+  await panel.getByLabel('Image input').check()
+  await expect(panel.getByRole('button', { name: 'Download 81.0 GiB' })).toBeVisible()
+  expect(calls).toEqual([])
+  await panel.getByRole('button', { name: 'Download 81.0 GiB' }).click()
+  await expect(panel.getByRole('progressbar')).toHaveAttribute('value', '42')
+  expect(calls[0]).toMatchObject({ method: 'POST', path: '/api/inference/engines/7/download', body: { model: 'large-q2', vision: true, ssdStreaming: true } })
+  await panel.getByRole('button', { name: 'Cancel download' }).click()
+  await expect(panel).toContainText('Download again to resume')
+})
+
+test('checks another models folder before choosing a model', async ({ page }) => {
+  const calls = await mock(page, { supported: true, memoryBytes: 64 * GIB, engines: [{ ...demoEngine(), freeBytes: GIB }] })
+  const panel = page.getByRole('region', { name: 'demo-engine' })
+  await panel.getByRole('combobox', { name: /^Model/ }).selectOption('large-q2')
+  await expect(panel.getByRole('alert')).toContainText('Not enough free space')
+  await panel.getByLabel('Models folder').fill('/synthetic/other')
+  await expect(panel.getByRole('combobox', { name: /^Model/ })).toBeDisabled()
+  await panel.getByRole('button', { name: 'Check folder' }).click()
+  await expect(panel.getByRole('combobox', { name: /^Model/ })).toBeEnabled()
+  expect(calls[0]).toMatchObject({ method: 'PUT', body: { modelsDir: '/synthetic/other' } })
+})
+
+test('adds an engine when none exists', async ({ page }) => {
+  const calls = await mock(page, { supported: true, memoryBytes: 64 * GIB, engines: [] })
+  await page.getByLabel('ds4 folder').fill('~/demo-engine')
+  await page.getByRole('button', { name: 'Add engine' }).click()
+  await expect.poll(() => calls).toEqual([{ method: 'POST', path: '/api/scan', body: { roots: ['~/demo-engine'], depth: 1 } }])
+})
