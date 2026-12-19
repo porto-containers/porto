@@ -283,3 +283,26 @@ for (const [running, confirmed] of [[0, false], [2, false], [2, true]]) {
     assert.equal(engineItems(calls).status.label, stopped ? 'Docker engine: Stopped (rest mode)' : 'Docker engine: Running')
   })
 }
+
+test('tray shows local inference under the Docker engine', async () => {
+  const commands = []
+  let local = { supported: true, projectId: 4, status: 'stopped', model: 'demo-q2', models: ['demo-q2'] }
+  const { calls, context } = desktopFixture({
+    readiness: {
+      inspectLocalInference: async () => local,
+      commandLocalInference: async (action) => {
+        commands.push(action)
+        local = { ...local, status: 'starting' }
+        return local
+      },
+    },
+  })
+  context.ensureTray()
+  assert.equal(calls.trayMenu.getMenuItemById('porto-local-inference-toggle'), null)
+  await vm.runInContext('localInference.refresh()', context)
+  const ids = calls.trayMenu.items.map((item) => item.id)
+  assert.equal(ids.indexOf('porto-local-inference-status'), ids.indexOf('porto-docker-engine-toggle') + 2)
+  await calls.trayMenu.getMenuItemById('porto-local-inference-toggle').click()
+  assert.deepEqual(commands, ['start'])
+  assert.equal(calls.trayMenu.getMenuItemById('porto-local-inference-toggle').label, 'Stop local inference')
+})

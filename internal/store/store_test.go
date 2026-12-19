@@ -196,6 +196,7 @@ func TestSettingsRoundTrip(t *testing.T) {
 		SQLNotSoLiteURL:       "http://127.0.0.1:9200",
 		SQLNotSoLiteTokenFile: "/opt/tools/token",
 		KillSwitchPath:        "/opt/tools/KillSwitch.app",
+		InferenceSwapWhenIdle: true,
 	}
 	if err := st.SetSettings(context.Background(), want); err != nil {
 		t.Fatalf("save settings: %v", err)
@@ -612,7 +613,7 @@ func TestOpenAddsRunConfigToExistingDatabase(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, column := range []string{"run_command", "readiness_path", "readiness_body", "stop_command", "inference_config"} {
+	for _, column := range []string{"run_command", "readiness_path", "readiness_body", "stop_command", "inference_config", "inference_last_run"} {
 		if _, err := st.db.Exec("ALTER TABLE projects DROP COLUMN " + column); err != nil {
 			t.Fatal(err)
 		}

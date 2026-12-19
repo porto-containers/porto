@@ -118,6 +118,7 @@ export type Settings = {
   killSwitchEnabled: boolean
   killSwitchPath?: string
   sendboxEnabled: boolean
+  inferenceSwapWhenIdle?: boolean
   dockerEnabled: boolean
   dockerAutoPruneEnabled: boolean
   kubernetesEnabled: boolean

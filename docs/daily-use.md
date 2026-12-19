@@ -94,6 +94,10 @@ runtime or data work is in progress. Starting boots the existing engine only;
 use `porto docker engine-install` to create or repair one. The CLI equivalents
 are `porto docker engine-start` and `porto docker engine-stop`.
 
+Below these items, the same menu starts and stops your last
+[local model](project-management.md#from-the-menu-bar) and changes between
+models.
+
 ## Navigate the dashboard
 
 The sidebar has five main sections. Expand a section, then a short subgroup

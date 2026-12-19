@@ -43,6 +43,12 @@ type LogLine struct {
 	CreatedAt time.Time `json:"createdAt"`
 }
 
+// InferenceRun is the model a local inference engine launched last.
+type InferenceRun struct {
+	Model     string    `json:"model"`
+	StartedAt time.Time `json:"startedAt"`
+}
+
 type Settings struct {
 	CleanupLocalMerged  bool     `json:"cleanupLocalMerged"`
 	CleanupRemoteMerged bool     `json:"cleanupRemoteMerged"`
@@ -57,8 +63,10 @@ type Settings struct {
 	SQLNotSoLiteTokenFile string `json:"sqlNotSoLiteTokenFile"`
 	KillSwitchEnabled     bool   `json:"killSwitchEnabled"`
 	// KillSwitchPath is an existing killswitchctl, KillSwitch binary or app.
-	KillSwitchPath            string  `json:"killSwitchPath"`
-	SendboxEnabled            bool    `json:"sendboxEnabled"`
+	KillSwitchPath string `json:"killSwitchPath"`
+	SendboxEnabled bool   `json:"sendboxEnabled"`
+	// InferenceSwapWhenIdle makes a menu bar model change wait for running requests.
+	InferenceSwapWhenIdle     bool    `json:"inferenceSwapWhenIdle"`
 	DockerEnabled             bool    `json:"dockerEnabled"`
 	DockerAutoPruneEnabled    bool    `json:"dockerAutoPruneEnabled"`
 	KubernetesEnabled         bool    `json:"kubernetesEnabled"`

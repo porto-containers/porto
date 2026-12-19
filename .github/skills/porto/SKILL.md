@@ -128,7 +128,7 @@ porto stop <project>
   to replace the default termination signals.
   For model servers use `--preset ds4|llama.cpp|mlx-lm|vllm --model <model>
   [--args '<flags>']`.
-  The dashboard's Inference page also downloads ds4 models. No flags shows the configuration; `--reset` restores it.
+  The dashboard's Inference page also downloads ds4 models, and the menu bar starts, stops and changes the last one that ran. No flags shows the configuration; `--reset` restores it.
 - Ports are auto-assigned from `41000`; pin one with `porto port <project> 8080`.
   A running project is also routed at `http://<project>.porto.localhost:37680`.
 - `stop` is graceful. `kill` is forceful, and for Compose projects it runs

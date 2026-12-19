@@ -141,6 +141,7 @@ type Server struct {
 	runtimeMu          sync.Mutex
 	runtimeContext     context.Context
 	inference          inferenceDownloads
+	inferenceSwap      inferenceSwaps
 	runtimeOps         sync.WaitGroup
 	runtimeOpsMu       sync.Mutex
 	runtimeClosing     bool
@@ -583,7 +584,7 @@ func (s *Server) shutdown(servers ...*http.Server) error {
 	s.runtimeClosing = true
 	s.runtimeOpsMu.Unlock()
 	cleanupContext, cancelCleanup := context.WithTimeout(context.Background(), runtimeOperationTimeout)
-	shutdownErrors = append(shutdownErrors, s.inference.close(cleanupContext))
+	shutdownErrors = append(shutdownErrors, s.inference.close(cleanupContext), s.inferenceSwap.close(cleanupContext))
 	if s.extensions != nil {
 		shutdownErrors = append(shutdownErrors, s.extensions.Close(cleanupContext))
 	}
@@ -892,6 +893,7 @@ func (s *Server) routes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/projects/{name}/logs", s.logs)
 	mux.HandleFunc("POST /api/projects/{name}/logs/clear", s.clearLogs)
 	s.inferenceRoutes(mux)
+	s.localInferenceRoutes(mux)
 	s.runtimeRoutes(mux)
 	s.imageAnalysisRoutes(mux)
 	s.deliveryRoutes(mux)
@@ -1791,6 +1793,7 @@ func (s *Server) launchProject(ctx context.Context, p app.Project, running *proj
 	running.cmd = cmd
 	running.project.PID = cmd.Process.Pid
 	s.running[p.ID] = running
+	s.recordInferenceRun(ctx, p)
 	go s.captureLogs(p, "stdout", stdout)
 	go s.captureLogs(p, "stderr", stderr)
 	go s.waitForProject(running.project, running)

@@ -193,6 +193,31 @@ ds4 version has to be rebuilt first. Server output goes to the project's
 logs with the same age and size limits as every other app. The page is local only and is not available
 for remote environments.
 
+#### From the menu bar
+
+Once Porto knows a ds4 engine, the menu bar or system tray menu has a local
+inference section below the Docker engine:
+
+- **Start local inference** runs the model you ran last, with the saved port,
+  context size and arguments. If nothing ran yet, it uses the model selected on
+  the Inference page. **Stop local inference** finishes running requests first,
+  like the Stop button on the page.
+- **Model** lists the models in the models folder. Choosing one stops the engine,
+  saves the new model and starts it. Image input and SSD streaming are set for
+  that model, as on the Inference page. When the engine is stopped, choosing a
+  model starts it.
+
+To let agents and chats finish first, turn on **Settings > Change local models
+from the menu bar > Wait for the engine to go idle**. Porto then waits until no
+request has been open for a few seconds. The menu shows the pending model and
+offers **Cancel model change**; **Stop local inference** also cancels it. After 30
+minutes of constant work Porto gives up and keeps the current model.
+
+With several engines, the menu controls the active one, or the one that ran last.
+A ds4 server started outside Porto is not shown and is never stopped.
+
+#### Other engines
+
 For other engines, or from the command line, use a preset. Presets build the
 command and readiness path for a local model server. The
 engine must already be installed or built; Porto does not download engines or

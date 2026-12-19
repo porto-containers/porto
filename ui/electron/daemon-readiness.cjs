@@ -242,17 +242,24 @@ async function readEngineInstallProgress(response, onProgress, signal) {
   }
 }
 
-async function postDaemon(pathname, description, {
+function postDaemon(pathname, description, options) {
+  return requestDaemon(pathname, description, { ...options, method: 'POST' })
+}
+
+async function requestDaemon(pathname, description, {
   daemonURL = DEFAULT_DAEMON_URL,
   fetchImpl = globalThis.fetch,
   timeoutMs,
+  method = 'GET',
+  body,
 } = {}) {
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), timeoutMs)
   try {
     const response = await fetchImpl(`${daemonURL}${pathname}`, {
-      method: 'POST',
+      method,
       signal: controller.signal,
+      ...(body === undefined ? {} : { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }),
     })
     if (!response.ok) {
       const message = typeof response.text === 'function' ? await response.text() : ''
@@ -274,6 +281,25 @@ function startDockerEngine({ timeoutMs = 25 * 60 * 1000, ...options } = {}) {
 
 function stopDockerEngine({ timeoutMs = 10 * 60 * 1000, ...options } = {}) {
   return postDaemon('/api/docker/engine/stop', 'Porto engine stop', { ...options, timeoutMs })
+}
+
+function inspectLocalInference({ timeoutMs = 5000, ...options } = {}) {
+  return requestDaemon('/api/inference/local', 'Porto local inference status', { ...options, timeoutMs })
+}
+
+const LOCAL_INFERENCE_COMMANDS = {
+  start: ['POST', '/api/inference/local/start'],
+  stop: ['POST', '/api/inference/local/stop'],
+  model: ['PUT', '/api/inference/local/model'],
+  cancel: ['DELETE', '/api/inference/local/model'],
+}
+
+// Stopping lets the model server finish its answers and save its cache first.
+function commandLocalInference(action, body, { timeoutMs = 10 * 60 * 1000, ...options } = {}) {
+  const [method, pathname] = LOCAL_INFERENCE_COMMANDS[action]
+  return requestDaemon(pathname, 'Porto local inference', {
+    ...options, timeoutMs, method, body: action === 'model' ? body : undefined,
+  })
 }
 
 async function countRunningContainers({
@@ -741,6 +767,7 @@ module.exports = {
   DEFAULT_LOG_RETENTION_DAYS,
   readLogRetentionDays,
   bundledExecutablePaths,
+  commandLocalInference,
   countRunningContainers,
   daemonBinaryIdentity,
   daemonProcessIDs,
@@ -751,6 +778,7 @@ module.exports = {
   inspectWindowsDaemonProcesses,
   inspectWindowsProcessIdentity,
   inspectDockerStatus,
+  inspectLocalInference,
   installDockerContext,
   installDockerEngine,
   inspectBundledDockerToolchain,

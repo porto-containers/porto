@@ -84,6 +84,7 @@ CREATE TABLE IF NOT EXISTS projects (
  readiness_body TEXT NOT NULL DEFAULT '',
  stop_command TEXT NOT NULL DEFAULT '',
  inference_config TEXT NOT NULL DEFAULT '',
+ inference_last_run TEXT NOT NULL DEFAULT '',
  port INTEGER DEFAULT 0,
  pinned_port INTEGER DEFAULT 0,
  hostname TEXT DEFAULT '',
@@ -130,6 +131,7 @@ CREATE TABLE IF NOT EXISTS settings (
  kill_switch_enabled INTEGER NOT NULL DEFAULT 0,
  kill_switch_path TEXT NOT NULL DEFAULT '',
  sendbox_enabled INTEGER NOT NULL DEFAULT 0,
+ inference_swap_when_idle INTEGER NOT NULL DEFAULT 0,
  docker_enabled INTEGER NOT NULL DEFAULT 1,
  docker_auto_prune_enabled INTEGER NOT NULL DEFAULT 1,
  kubernetes_enabled INTEGER NOT NULL DEFAULT 0,
@@ -192,6 +194,9 @@ CREATE TABLE IF NOT EXISTS registries (
 			return err
 		}
 	}
+	if err := s.ensureSettingsColumn("inference_swap_when_idle", "INTEGER NOT NULL DEFAULT 0"); err != nil {
+		return err
+	}
 	if err := s.ensureSettingsColumn("etcqlite_enabled", "INTEGER NOT NULL DEFAULT 0"); err != nil {
 		return err
 	}
@@ -247,15 +252,16 @@ CREATE TABLE IF NOT EXISTS registries (
 		return err
 	}
 	for name, definition := range map[string]string{
-		"run_command":      "TEXT NOT NULL DEFAULT ''",
-		"readiness_path":   "TEXT NOT NULL DEFAULT ''",
-		"readiness_body":   "TEXT NOT NULL DEFAULT ''",
-		"stop_command":     "TEXT NOT NULL DEFAULT ''",
-		"inference_config": "TEXT NOT NULL DEFAULT ''",
-		"base_hostname":    "TEXT NOT NULL DEFAULT ''",
-		"source_path":      "TEXT NOT NULL DEFAULT ''",
-		"managed_instance": "INTEGER NOT NULL DEFAULT 0",
-		"instance_branch":  "TEXT NOT NULL DEFAULT ''",
+		"run_command":        "TEXT NOT NULL DEFAULT ''",
+		"readiness_path":     "TEXT NOT NULL DEFAULT ''",
+		"readiness_body":     "TEXT NOT NULL DEFAULT ''",
+		"stop_command":       "TEXT NOT NULL DEFAULT ''",
+		"inference_config":   "TEXT NOT NULL DEFAULT ''",
+		"inference_last_run": "TEXT NOT NULL DEFAULT ''",
+		"base_hostname":      "TEXT NOT NULL DEFAULT ''",
+		"source_path":        "TEXT NOT NULL DEFAULT ''",
+		"managed_instance":   "INTEGER NOT NULL DEFAULT 0",
+		"instance_branch":    "TEXT NOT NULL DEFAULT ''",
 	} {
 		if err := s.ensureProjectColumn(name, definition); err != nil {
 			return err
@@ -546,6 +552,28 @@ func (s *Store) SetInferenceConfig(ctx context.Context, id int64, value string) 
 	return err
 }
 
+// LastInferenceRun returns the model an engine launched last, or the zero value.
+func (s *Store) LastInferenceRun(ctx context.Context, id int64) (app.InferenceRun, error) {
+	var value string
+	var run app.InferenceRun
+	if err := s.db.QueryRowContext(ctx, `SELECT inference_last_run FROM projects WHERE id=?`, id).Scan(&value); err != nil || value == "" {
+		return run, err
+	}
+	if err := json.Unmarshal([]byte(value), &run); err != nil {
+		return run, fmt.Errorf("read the last model run: %w", err)
+	}
+	return run, nil
+}
+
+func (s *Store) SetLastInferenceRun(ctx context.Context, id int64, run app.InferenceRun) error {
+	encoded, err := json.Marshal(run)
+	if err != nil {
+		return err
+	}
+	_, err = s.db.ExecContext(ctx, `UPDATE projects SET inference_last_run=? WHERE id=?`, string(encoded), id)
+	return err
+}
+
 func (s *Store) SetHostname(ctx context.Context, name, host string) error {
 	_, err := s.db.ExecContext(ctx, `UPDATE projects SET hostname=?, updated_at=? WHERE name=? OR id=CAST(? AS INTEGER)`, host, time.Now().UTC().Format(time.RFC3339Nano), name, name)
 	return err
@@ -591,7 +619,7 @@ func (s *Store) Settings(ctx context.Context) (app.Settings, error) {
 	var dockerEnabled, dockerAutoPruneEnabled, kubernetesEnabled, vmsEnabled int
 	var reduceMotion, terminalCursorBlink int
 	var protected string
-	err := s.db.QueryRowContext(ctx, `SELECT cleanup_local_merged,cleanup_remote_merged,prune_remote_tracking,protected_branches,sql_not_so_lite_enabled,sql_not_so_lite_path,sql_not_so_lite_url,sql_not_so_lite_token_file,etcqlite_enabled,kill_switch_enabled,kill_switch_path,sendbox_enabled,docker_enabled,docker_auto_prune_enabled,kubernetes_enabled,kubeconfig_directory,vms_enabled,interface_density,theme,reduce_motion,terminal_font_size,terminal_line_height,terminal_cursor_blink,terminal_scrollback,log_retention_days,log_max_file_mb,log_max_total_mb FROM settings WHERE id=1`).
+	err := s.db.QueryRowContext(ctx, `SELECT cleanup_local_merged,cleanup_remote_merged,prune_remote_tracking,protected_branches,sql_not_so_lite_enabled,sql_not_so_lite_path,sql_not_so_lite_url,sql_not_so_lite_token_file,etcqlite_enabled,kill_switch_enabled,kill_switch_path,sendbox_enabled,docker_enabled,docker_auto_prune_enabled,kubernetes_enabled,kubeconfig_directory,vms_enabled,interface_density,theme,reduce_motion,terminal_font_size,terminal_line_height,terminal_cursor_blink,terminal_scrollback,log_retention_days,log_max_file_mb,log_max_total_mb,inference_swap_when_idle FROM settings WHERE id=1`).
 		Scan(
 			&cleanupLocal,
 			&cleanupRemote,
@@ -620,6 +648,7 @@ func (s *Store) Settings(ctx context.Context) (app.Settings, error) {
 			&settings.LogRetentionDays,
 			&settings.LogMaxFileMB,
 			&settings.LogMaxTotalMB,
+			&settings.InferenceSwapWhenIdle,
 		)
 	if err != nil {
 		return settings, err
@@ -681,7 +710,7 @@ func (s *Store) SetSettings(ctx context.Context, settings app.Settings) error {
 	if err := tx.QueryRowContext(ctx, `SELECT docker_auto_prune_enabled FROM settings WHERE id=1`).Scan(&previousAutoPrune); err != nil {
 		return err
 	}
-	_, err = tx.ExecContext(ctx, `UPDATE settings SET cleanup_local_merged=?,cleanup_remote_merged=?,prune_remote_tracking=?,protected_branches=?,sql_not_so_lite_enabled=?,sql_not_so_lite_path=?,sql_not_so_lite_url=?,sql_not_so_lite_token_file=?,etcqlite_enabled=?,kill_switch_enabled=?,kill_switch_path=?,sendbox_enabled=?,docker_enabled=?,docker_auto_prune_enabled=?,kubernetes_enabled=?,kubeconfig_directory=?,vms_enabled=?,interface_density=?,theme=?,reduce_motion=?,terminal_font_size=?,terminal_line_height=?,terminal_cursor_blink=?,terminal_scrollback=?,log_retention_days=?,log_max_file_mb=?,log_max_total_mb=? WHERE id=1`,
+	_, err = tx.ExecContext(ctx, `UPDATE settings SET cleanup_local_merged=?,cleanup_remote_merged=?,prune_remote_tracking=?,protected_branches=?,sql_not_so_lite_enabled=?,sql_not_so_lite_path=?,sql_not_so_lite_url=?,sql_not_so_lite_token_file=?,etcqlite_enabled=?,kill_switch_enabled=?,kill_switch_path=?,sendbox_enabled=?,docker_enabled=?,docker_auto_prune_enabled=?,kubernetes_enabled=?,kubeconfig_directory=?,vms_enabled=?,interface_density=?,theme=?,reduce_motion=?,terminal_font_size=?,terminal_line_height=?,terminal_cursor_blink=?,terminal_scrollback=?,log_retention_days=?,log_max_file_mb=?,log_max_total_mb=?,inference_swap_when_idle=? WHERE id=1`,
 		boolInt(settings.CleanupLocalMerged),
 		boolInt(settings.CleanupRemoteMerged),
 		boolInt(settings.PruneRemoteTracking),
@@ -709,6 +738,7 @@ func (s *Store) SetSettings(ctx context.Context, settings app.Settings) error {
 		settings.LogRetentionDays,
 		settings.LogMaxFileMB,
 		settings.LogMaxTotalMB,
+		boolInt(settings.InferenceSwapWhenIdle),
 	)
 	if err != nil {
 		return err

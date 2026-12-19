@@ -589,6 +589,20 @@ export function SettingsPage({
         </div>
       </section>
 
+      <section className="integration" aria-labelledby="local-inference-title">
+        <div className="hygieneIntro">
+          <h2 id="local-inference-title">Change local models from the menu bar.</h2>
+          <p>Porto's menu bar or system tray starts and stops the last local model you ran, and changes between the models on this computer.</p>
+        </div>
+        <div className="hygieneControls">
+          <label className="toggleRow">
+            <span><strong>Wait for the engine to go idle</strong><small>A model change from the menu bar waits until no request is running, for up to 30 minutes. When off, the engine is stopped right away.</small></span>
+            <input type="checkbox" checked={draft?.inferenceSwapWhenIdle ?? false} disabled={draftDisabled} onChange={(event) => updateDraft('inferenceSwapWhenIdle', event.target.checked)} />
+          </label>
+          <button type="button" onClick={save} disabled={saveDisabled}>Save inference setting</button>
+        </div>
+      </section>
+
       <section className="integration sendboxIntegration" aria-labelledby="sendbox-integration-title">
         <div className="hygieneIntro">
           <h2 id="sendbox-integration-title">Run configured projects in Sendbox.</h2>
