@@ -37,6 +37,9 @@ func TestDatabaseCLIRequests(t *testing.T) {
 		"postgres connection orders --reveal --namespace shop --context porto-dev": {"GET", "/api/databases/postgres/clusters/shop/orders/connection?context=porto-dev&reveal=true", ""},
 		"postgres stop orders --context porto-dev":                                 {"POST", "/api/databases/postgres/clusters/default/orders/stop?context=porto-dev", ""},
 		"postgres delete orders --confirm --context porto-dev":                     {"DELETE", "/api/databases/postgres/clusters/default/orders?confirm=orders&context=porto-dev", ""},
+		"postgres delete orders --confirm --erase-data --context porto-dev":        {"DELETE", "/api/databases/postgres/clusters/default/orders?confirm=orders&context=porto-dev&eraseData=true", ""},
+		"postgres restore orders --namespace shop --context porto-dev":             {"POST", "/api/databases/postgres/retained/shop/orders/restore?context=porto-dev", ""},
+		"postgres erase orders --confirm --context porto-dev":                      {"DELETE", "/api/databases/postgres/retained/default/orders?confirm=orders&context=porto-dev", ""},
 		"sqlite list":                   {"GET", "/api/databases/sqlite", ""},
 		"sqlite create notes":           {"POST", "/api/databases/sqlite", `"name":"notes"`},
 		"sqlite schema discovered:4":    {"GET", "/api/databases/sqlite/schema?id=discovered%3A4", ""},
@@ -61,7 +64,9 @@ func TestDatabaseCLIRejectsIncompleteCommands(t *testing.T) {
 		"postgres create --context porto-dev": "usage:",
 		"sqlite rename notes":                 "usage:",
 		"sqlite delete notes":                 "--confirm",
-		"postgres delete orders --context porto-dev": "--confirm",
+		"postgres delete orders --context porto-dev":              "keeps its volumes",
+		"postgres delete orders --erase-data --context porto-dev": "permanently",
+		"postgres erase orders --context porto-dev":               "--confirm",
 	} {
 		if err := databaseCmd(strings.Fields(command)); err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("%q error = %v", command, err)

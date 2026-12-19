@@ -18,6 +18,7 @@ porto database postgres connection orders --context <name> --reveal
 porto database postgres stop orders --context <name>
 porto database postgres start orders --context <name>
 porto database postgres delete orders --context <name> --confirm
+porto database postgres restore orders --context <name>
 ```
 
 `create` also accepts `--namespace` (default `default`, created when missing),
@@ -44,12 +45,27 @@ a normal Porto [port forward](runtimes.md), which you stop from **Port forwardin
 
 ### Stop, delete and backups
 
-Stopping uses CloudNativePG hibernation: pods go away, volumes stay. Deleting is
-permanent and removes the volumes with the data.
+Stopping uses CloudNativePG hibernation: pods go away, volumes stay.
 
-**Porto does not configure backups or point-in-time recovery.** Extra instances
-protect against a pod failure, not against deletion or the loss of a local
-cluster. Configure [CloudNativePG backups](https://cloudnative-pg.io/docs/) before
+**Deleting keeps the data by default.** The cluster goes away and its volumes
+appear under **Kept data**, using disk space until you act on them:
+
+- **Restore** recreates the cluster in the same namespace with the same name,
+  settings and PostgreSQL image. The password is new, so update your apps.
+- **Erase data** permanently removes the volumes. In the CLI:
+  `porto database postgres erase <name> --context <name> --confirm`.
+
+To remove a cluster and its data in one step, use **Delete with data** or add
+`--erase-data` to `delete`. A cluster that never finished starting has no data to
+keep and can only be deleted this way.
+
+Kept data belongs to its name: a new cluster cannot reuse that name until you
+restore or erase it, and another name cannot claim it. Deleting the namespace or
+the whole Kubernetes cluster still removes the volumes.
+
+**Porto does not configure backups or point-in-time recovery.** Kept volumes are
+not a backup, and extra instances protect only against a pod failure, not against
+the loss of a local cluster. Configure [CloudNativePG backups](https://cloudnative-pg.io/docs/) before
 storing data you cannot recreate.
 
 Clusters created by other tools are listed read-only. Porto shows their state and
@@ -78,12 +94,14 @@ existing daemon or binary, and what it runs when there is none.
 
 | Method and path | Purpose |
 | --- | --- |
-| `GET /api/databases/postgres?context=` | Operator state and clusters |
+| `GET /api/databases/postgres?context=` | Operator state, clusters and kept data |
 | `POST /api/databases/postgres/operator` | `{context}`; starts the installation and returns an operation |
 | `POST /api/databases/postgres/clusters` | `{context, namespace, name, instances, storageGiB, storageClass, database, owner, version}` |
 | `GET /api/databases/postgres/clusters/{namespace}/{name}/connection?context=` | Connection details; add `reveal=true` for the password |
 | `POST /api/databases/postgres/clusters/{namespace}/{name}/stop` or `/start` | Hibernate or resume, with `?context=` |
-| `DELETE /api/databases/postgres/clusters/{namespace}/{name}?context=&confirm=<name>` | Delete the cluster and its volumes |
+| `DELETE /api/databases/postgres/clusters/{namespace}/{name}?context=&confirm=<name>` | Delete the cluster and keep its volumes; add `eraseData=true` to remove them |
+| `POST /api/databases/postgres/retained/{namespace}/{name}/restore?context=` | Recreate a deleted cluster on its kept volumes |
+| `DELETE /api/databases/postgres/retained/{namespace}/{name}?context=&confirm=<name>` | Erase kept volumes |
 | `GET` or `POST /api/databases/sqlite` | List databases, or create one from `{name}` |
 | `GET /api/databases/sqlite/schema?id=` | Tables, columns and row counts |
 | `DELETE /api/databases/sqlite/{name}?confirm=<name>` | Delete a database created through sql-not-so-lite |

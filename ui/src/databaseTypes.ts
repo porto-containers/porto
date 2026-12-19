@@ -24,10 +24,21 @@ export type PostgresCluster = {
   createdAt: string
 }
 
+export type PostgresRetained = {
+  name: string
+  namespace: string
+  database?: string
+  image?: string
+  storage?: string
+  volumes: string[]
+  deletedAt: string
+}
+
 export type PostgresInventory = {
   context: string
   operator: PostgresOperator
   clusters: PostgresCluster[]
+  retained: PostgresRetained[]
 }
 
 export type PostgresConnection = {

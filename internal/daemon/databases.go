@@ -72,7 +72,19 @@ func (s *Server) databaseRoutes(mux *http.ServeMux) {
 		if !confirmsDatabase(w, r, target.Name) {
 			return
 		}
-		writeKubernetesAdmin(w, map[string]string{"status": "deleting"}, s.postgres.Delete(r.Context(), target))
+		writeKubernetesAdmin(w, map[string]string{"status": "deleting"}, s.postgres.Delete(r.Context(), target, queryBool(r, "eraseData")))
+	})
+	const kept = "/api/databases/postgres/retained/{namespace}/{name}"
+	kubernetes("POST "+kept+"/restore", func(w http.ResponseWriter, r *http.Request) {
+		value, err := s.postgres.Restore(r.Context(), postgresTarget(r))
+		writeKubernetesAdmin(w, value, err)
+	})
+	kubernetes("DELETE "+kept, func(w http.ResponseWriter, r *http.Request) {
+		target := postgresTarget(r)
+		if !confirmsDatabase(w, r, target.Name) {
+			return
+		}
+		writeKubernetesAdmin(w, map[string]string{"status": "erased"}, s.postgres.Erase(r.Context(), target))
 	})
 
 	mux.HandleFunc("GET /api/databases/sqlite", s.requireSQLite(s.listSQLite))

@@ -11,7 +11,7 @@ import (
 
 const (
 	databaseUsage = "usage: porto database postgres|sqlite <command>"
-	postgresUsage = "usage: porto database postgres list|install-operator|create|connection|stop|start|delete [name] --context <name>"
+	postgresUsage = "usage: porto database postgres list|install-operator|create|connection|stop|start|delete|restore|erase [name] --context <name>"
 	sqliteUsage   = "usage: porto database sqlite list|create|delete|schema [name|id] [--confirm]"
 )
 
@@ -35,7 +35,7 @@ func postgresCmd(action string, args []string) error {
 	request := postgres.CreateRequest{}
 	fs.StringVar(&request.Context, "context", "", "Porto-managed Kubernetes context")
 	fs.StringVar(&request.Namespace, "namespace", "default", "Kubernetes namespace")
-	reveal, confirm := new(bool), new(bool)
+	reveal, confirm, eraseData := new(bool), new(bool), new(bool)
 	booleans := map[string]bool{}
 	names := 1
 	switch action {
@@ -52,9 +52,13 @@ func postgresCmd(action string, args []string) error {
 		reveal = fs.Bool("reveal", false, "include the password")
 		booleans["reveal"] = true
 	case "delete":
-		confirm = fs.Bool("confirm", false, "confirm permanent deletion of the database and its volumes")
+		confirm = fs.Bool("confirm", false, "confirm the deletion; volumes are kept unless --erase-data is set")
+		eraseData = fs.Bool("erase-data", false, "permanently delete the volumes too")
+		booleans["confirm"], booleans["erase-data"] = true, true
+	case "erase":
+		confirm = fs.Bool("confirm", false, "confirm permanent deletion of the kept volumes")
 		booleans["confirm"] = true
-	case "stop", "start":
+	case "stop", "start", "restore":
 	default:
 		return errors.New(postgresUsage)
 	}
@@ -65,7 +69,8 @@ func postgresCmd(action string, args []string) error {
 		return errors.New(postgresUsage)
 	}
 	query := url.Values{"context": {request.Context}}
-	path := base + "/clusters/" + url.PathEscape(request.Namespace) + "/" + url.PathEscape(fs.Arg(0))
+	name := url.PathEscape(request.Namespace) + "/" + url.PathEscape(fs.Arg(0))
+	path, kept := base+"/clusters/"+name, base+"/retained/"+name
 	switch action {
 	case "list":
 		return runtimeGET(base + "?" + query.Encode())
@@ -80,7 +85,16 @@ func postgresCmd(action string, args []string) error {
 		}
 		return runtimeGET(path + "/connection?" + query.Encode())
 	case "delete":
+		if *eraseData {
+			query.Set("eraseData", "true")
+		} else if !*confirm {
+			return fmt.Errorf("deleting %s keeps its volumes for 'porto database postgres restore'; repeat with --confirm, and --erase-data to delete them too", fs.Arg(0))
+		}
 		return deleteDatabase(path, fs.Arg(0), query, *confirm)
+	case "restore":
+		return runtimePOST(kept+"/restore?"+query.Encode(), nil)
+	case "erase":
+		return deleteDatabase(kept, fs.Arg(0), query, *confirm)
 	default:
 		return runtimePOST(path+"/"+action+"?"+query.Encode(), nil)
 	}

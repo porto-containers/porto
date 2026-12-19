@@ -220,6 +220,8 @@ porto database postgres create orders --context <ctx> --storage 5
 porto database postgres list --context <ctx>               # wait for "state": "ready"
 porto database postgres connection orders --context <ctx>
 porto database postgres stop|start orders --context <ctx>
+porto database postgres delete orders --context <ctx> --confirm   # keeps the volumes
+porto database postgres restore orders --context <ctx>
 porto database sqlite list
 porto database sqlite create notes
 porto database sqlite schema managed:notes                 # id from the list
@@ -227,6 +229,7 @@ porto database sqlite schema managed:notes                 # id from the list
 
 - An operator that already exists is used as is. Clusters Porto didn't create
   are read-only.
+- `delete --erase-data` and `erase` destroy data permanently. Ask first.
 - `connection --reveal` prints the password. Use it only when needed and keep it
   out of reports and logs.
 - Porto sets up no PostgreSQL backups. `delete ... --confirm` removes the data

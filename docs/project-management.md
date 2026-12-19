@@ -19,7 +19,7 @@ porto run-config <project> [--command <command>] [--ready-path <path>] [--ready-
 porto run-config <project> --preset <id> --model <model> [--args <arguments>] [--ready-path <path>]
 porto run-config --list-presets
 porto kill-switch status|install [--adopt]|sync|cleanup
-porto database postgres list|install-operator|create|connection|stop|start|delete
+porto database postgres list|install-operator|create|connection|stop|start|delete|restore|erase
 porto database sqlite list|create|delete|schema
 porto sendbox start|stop <project>
 porto tailscale status|expose|unexpose <project|port>

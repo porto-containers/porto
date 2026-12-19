@@ -186,7 +186,7 @@ func TestClusterLifecycle(t *testing.T) {
 	if started, err := manager.SetHibernated(ctx, target, false); err != nil || started.State != "starting" {
 		t.Fatalf("started = %+v, err = %v", started, err)
 	}
-	if err := manager.Delete(ctx, target); err != nil {
+	if err := manager.Delete(ctx, target, true); err != nil {
 		t.Fatal(err)
 	}
 	inventory, err := manager.List(ctx, "porto-dev")
@@ -206,7 +206,8 @@ func TestForeignClusterIsReadOnly(t *testing.T) {
 	if err != nil || len(inventory.Clusters) != 1 || inventory.Clusters[0].Managed || inventory.Clusters[0].State != "degraded" {
 		t.Fatalf("inventory = %+v, err = %v", inventory, err)
 	}
-	requireCode(t, manager.Delete(ctx, target), http.StatusConflict)
+	requireCode(t, manager.Delete(ctx, target, false), http.StatusConflict)
+	requireCode(t, manager.Delete(ctx, target, true), http.StatusConflict)
 	_, err = manager.SetHibernated(ctx, target, true)
 	requireCode(t, err, http.StatusConflict)
 	_, err = manager.Connection(ctx, target, true)

@@ -58,6 +58,8 @@ func TestDatabaseDeletionRequiresConfirmation(t *testing.T) {
 	for _, path := range []string{
 		"/api/databases/sqlite/notes", "/api/databases/sqlite/notes?confirm=other",
 		"/api/databases/postgres/clusters/shop/orders?context=porto-dev", "/api/databases/postgres/clusters/shop/orders?context=porto-dev&confirm=shop",
+		"/api/databases/postgres/clusters/shop/orders?context=porto-dev&eraseData=true",
+		"/api/databases/postgres/retained/shop/orders?context=porto-dev", "/api/databases/postgres/retained/shop/orders?context=porto-dev&confirm=shop",
 	} {
 		if response := call(http.MethodDelete, path, ""); response.Code != http.StatusBadRequest || !strings.Contains(response.Body.String(), "confirm") {
 			t.Errorf("%s = %d: %s", path, response.Code, response.Body)

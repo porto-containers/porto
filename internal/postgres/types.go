@@ -52,10 +52,22 @@ type Cluster struct {
 	CreatedAt      string `json:"createdAt"`
 }
 
+// Retained is the data kept from a deleted cluster.
+type Retained struct {
+	Name      string   `json:"name"`
+	Namespace string   `json:"namespace"`
+	Database  string   `json:"database,omitempty"`
+	Image     string   `json:"image,omitempty"`
+	Storage   string   `json:"storage,omitempty"`
+	Volumes   []string `json:"volumes"`
+	DeletedAt string   `json:"deletedAt"`
+}
+
 type Inventory struct {
 	Context  string         `json:"context"`
 	Operator OperatorStatus `json:"operator"`
 	Clusters []Cluster      `json:"clusters"`
+	Retained []Retained     `json:"retained"`
 }
 
 type CreateRequest struct {

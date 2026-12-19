@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -79,7 +80,7 @@ func newCluster(target Target) *unstructured.Unstructured {
 }
 
 func (m *Manager) List(ctx context.Context, contextName string) (Inventory, error) {
-	result := Inventory{Context: contextName, Clusters: []Cluster{}}
+	result := Inventory{Context: contextName, Clusters: []Cluster{}, Retained: []Retained{}}
 	c, err := m.connect(contextName)
 	if err != nil {
 		return result, kubeadmin.APIError(err)
@@ -87,25 +88,36 @@ func (m *Manager) List(ctx context.Context, contextName string) (Inventory, erro
 	if result.Operator, _, err = operatorStatus(ctx, c); err != nil {
 		return result, kubeadmin.APIError(err)
 	}
-	if !result.Operator.Installed {
-		return result, nil
+	if result.Operator.Installed {
+		if result.Clusters, err = listClusters(ctx, c); err != nil {
+			return result, kubeadmin.APIError(err)
+		}
 	}
+	// Kept data outlives the operator that created it.
+	if result.Retained, err = retained(ctx, c, result.Clusters); err != nil {
+		return result, kubeadmin.APIError(err)
+	}
+	return result, nil
+}
+
+func listClusters(ctx context.Context, c client.Client) ([]Cluster, error) {
+	clusters := []Cluster{}
 	list := &unstructured.UnstructuredList{}
 	list.SetGroupVersionKind(clusterKind.GroupVersion().WithKind("ClusterList"))
 	if err := c.List(ctx, list); err != nil {
 		if meta.IsNoMatchError(err) {
-			return result, nil
+			return clusters, nil
 		}
-		return result, kubeadmin.APIError(err)
+		return clusters, err
 	}
 	for _, item := range list.Items {
-		result.Clusters = append(result.Clusters, summarize(item))
+		clusters = append(clusters, summarize(item))
 	}
-	sort.Slice(result.Clusters, func(i, j int) bool {
-		a, b := result.Clusters[i], result.Clusters[j]
+	sort.Slice(clusters, func(i, j int) bool {
+		a, b := clusters[i], clusters[j]
 		return a.Namespace+"/"+a.Name < b.Namespace+"/"+b.Name
 	})
-	return result, nil
+	return clusters, nil
 }
 
 // operatorStatus finds CloudNativePG wherever it runs, including Helm and OLM
@@ -226,6 +238,14 @@ func (m *Manager) Create(ctx context.Context, request CreateRequest) (Cluster, e
 	if !status.Ready {
 		return Cluster{}, conflict("A ready CloudNativePG operator is required first. %s", status.Message)
 	}
+	// CloudNativePG would silently start the new cluster on this old data.
+	volumes, err := clusterVolumes(ctx, c, Target{request.Context, request.Namespace, request.Name})
+	if err != nil {
+		return Cluster{}, kubeadmin.APIError(err)
+	}
+	if slices.ContainsFunc(volumes, adoptable) {
+		return Cluster{}, conflict("Data from a deleted PostgreSQL cluster named %s is still kept in namespace %s. Restore it, erase it, or choose another name.", request.Name, request.Namespace)
+	}
 	namespace := &corev1.Namespace{ObjectMeta: metav1.ObjectMeta{Name: request.Namespace}}
 	if err := c.Create(ctx, namespace); err != nil && !apierrors.IsAlreadyExists(err) {
 		// A namespaced identity may use an existing namespace without create access.
@@ -293,16 +313,6 @@ func (m *Manager) SetHibernated(ctx context.Context, target Target, hibernated b
 		return Cluster{}, kubeadmin.APIError(err)
 	}
 	return summarize(*object), nil
-}
-
-// Delete removes the cluster and, through owner references, its volumes.
-func (m *Manager) Delete(ctx context.Context, target Target) error {
-	c, object, err := m.owned(ctx, target)
-	if err != nil {
-		return err
-	}
-	uid := object.GetUID()
-	return kubeadmin.APIError(c.Delete(ctx, object, client.Preconditions{UID: &uid}))
 }
 
 func (m *Manager) Connection(ctx context.Context, target Target, reveal bool) (Connection, error) {

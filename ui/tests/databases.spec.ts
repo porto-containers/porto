@@ -11,6 +11,7 @@ async function mockDatabases(page: Page, overrides: Record<string, unknown> = {}
   }
   const operator = { installed: false, ready: false, managedBy: undefined as string | undefined, version: '', availableVersion: operatorVersion, message: 'CloudNativePG is not installed in this cluster.' }
   const clusters: Array<Record<string, unknown>> = []
+  const retained: Array<Record<string, unknown>> = []
   const databases: Array<Record<string, unknown>> = [
     { id: 'discovered:4', name: 'shop', kind: 'project', path: '/synthetic/shop/shop.db', sizeBytes: 4096, available: true, project: 'shop' },
   ]
@@ -34,8 +35,15 @@ async function mockDatabases(page: Page, overrides: Record<string, unknown> = {}
       return reply(clusters.at(-1))
     }
     if (method === 'DELETE' && path.startsWith('/api/databases/postgres/clusters/')) {
-      clusters.length = 0
+      const [cluster] = clusters.splice(0)
+      if (!search.includes('eraseData=true')) retained.push({ name: cluster.name, namespace: cluster.namespace, storage: cluster.storage, volumes: ['orders-1'], deletedAt: '2026-01-02T00:00:00Z' })
       return reply({ status: 'deleting' })
+    }
+    if (path.startsWith('/api/databases/postgres/retained/')) {
+      const [kept] = retained.splice(0)
+      if (method === 'DELETE') return reply({ status: 'erased' })
+      clusters.push({ ...kept, state: 'ready', phase: '', instances: 1, readyInstances: 1, managed: true, createdAt: '2026-01-03T00:00:00Z' })
+      return reply(clusters.at(-1))
     }
     if (path.endsWith('/connection')) {
       return reply({
@@ -63,7 +71,7 @@ async function mockDatabases(page: Page, overrides: Record<string, unknown> = {}
       '/api/docker/cleanup': { enabled: false, dockerEnabled: false, runs: [] },
       '/api/kubernetes/status': { enabled: true, available: true },
       '/api/kubernetes/contexts': [{ name: 'porto-dev', current: true }],
-      '/api/databases/postgres': { context: 'porto-dev', operator, clusters },
+      '/api/databases/postgres': { context: 'porto-dev', operator, clusters, retained },
       '/api/databases/sqlite': { status: sqlite, databases },
       '/api/databases/sqlite/schema': [{ name: 'items', rowCount: 3, columns: [{ name: 'id', type: 'INTEGER', nullable: false, primaryKey: true }] }],
       ...overrides,
@@ -75,7 +83,7 @@ async function mockDatabases(page: Page, overrides: Record<string, unknown> = {}
 
 const writes = (fixture: { requests: Array<{ method: string }> }) => fixture.requests.filter((request) => request.method !== 'GET')
 
-test('Postgres goes from no operator to a reachable database and confirmed deletion', async ({ page }) => {
+test('Postgres goes from no operator to a reachable database and confirmed erasure', async ({ page }) => {
   const fixture = await mockDatabases(page)
   await page.goto('/#/databases')
   await expect(page.getByRole('button', { name: 'New PostgreSQL', exact: true })).toBeDisabled()
@@ -98,12 +106,45 @@ test('Postgres goes from no operator to a reachable database and confirmed delet
   await expect(inspector.getByText('127.0.0.1:45432')).toBeVisible()
 
   page.once('dialog', (dialog) => dialog.dismiss())
-  await inspector.getByRole('button', { name: 'Delete', exact: true }).click()
+  await inspector.getByRole('button', { name: 'Delete with data' }).click()
   expect(fixture.requests.some((request) => request.method === 'DELETE')).toBe(false)
   page.once('dialog', (dialog) => dialog.accept())
-  await inspector.getByRole('button', { name: 'Delete', exact: true }).click()
+  await inspector.getByRole('button', { name: 'Delete with data' }).click()
   await expect(page.getByText('No PostgreSQL clusters in this context yet.')).toBeVisible()
-  expect(fixture.requests.find((request) => request.method === 'DELETE')?.search).toBe('?context=porto-dev&confirm=orders')
+  expect(fixture.requests.find((request) => request.method === 'DELETE')?.search).toBe('?context=porto-dev&confirm=orders&eraseData=true')
+  await expect(page.getByRole('region', { name: 'Kept data' })).toHaveCount(0)
+})
+
+test('deleting a cluster can keep its data for a later restore or erasure', async ({ page }) => {
+  const fixture = await mockDatabases(page)
+  Object.assign(fixture.operator, { installed: true, ready: true, managedBy: 'porto', version: operatorVersion })
+  fixture.clusters.push({ name: 'orders', namespace: 'shop', state: 'ready', phase: '', instances: 1, readyInstances: 1, storage: '5Gi', managed: true, createdAt: '2026-01-01T00:00:00Z' })
+  await page.goto('/#/databases')
+  const inspector = page.getByRole('complementary', { name: 'orders inspector' })
+  const kept = page.getByRole('region', { name: 'Kept data' })
+  const keep = async () => {
+    page.once('dialog', (dialog) => dialog.accept())
+    await inspector.getByRole('button', { name: 'Delete, keep data' }).click()
+    await expect(kept.getByText('orders', { exact: true })).toBeVisible()
+  }
+  await page.getByRole('option', { name: /orders/ }).click()
+  await keep()
+  await kept.getByRole('button', { name: 'Restore orders' }).click()
+  await expect(inspector).toBeVisible()
+  await expect(kept).toHaveCount(0)
+  await keep()
+  page.once('dialog', (dialog) => dialog.dismiss())
+  await kept.getByRole('button', { name: 'Erase data of orders' }).click()
+  await expect(kept).toBeVisible()
+  page.once('dialog', (dialog) => dialog.accept())
+  await kept.getByRole('button', { name: 'Erase data of orders' }).click()
+  await expect(kept).toHaveCount(0)
+  expect(writes(fixture).map((request) => `${request.method} ${request.path}${request.search}`)).toEqual([
+    'DELETE /api/databases/postgres/clusters/shop/orders?context=porto-dev&confirm=orders',
+    'POST /api/databases/postgres/retained/shop/orders/restore?context=porto-dev',
+    'DELETE /api/databases/postgres/clusters/shop/orders?context=porto-dev&confirm=orders',
+    'DELETE /api/databases/postgres/retained/shop/orders?context=porto-dev&confirm=orders',
+  ])
 })
 
 test('an existing operator and foreign clusters are never modified', async ({ page }) => {
@@ -114,7 +155,7 @@ test('an existing operator and foreign clusters are never modified', async ({ pa
   await page.getByRole('option', { name: /legacy/ }).click()
   const inspector = page.getByRole('complementary', { name: 'legacy inspector' })
   await expect(inspector.getByText('read-only here')).toBeVisible()
-  await expect(inspector.getByRole('button', { name: 'Delete', exact: true })).toHaveCount(0)
+  await expect(inspector.getByRole('button', { name: /^Delete/ })).toHaveCount(0)
   await expect(page.getByRole('button', { name: /CloudNativePG|Update to/ })).toHaveCount(0)
 })
 

@@ -2,7 +2,7 @@ import { useState } from 'react'
 import type { FormEvent } from 'react'
 import { apiGet, apiSend, errorMessage } from '../api'
 import { writeClipboard } from '../clipboard'
-import type { PostgresCluster, PostgresConnection, PostgresInventory } from '../databaseTypes'
+import type { PostgresCluster, PostgresConnection, PostgresInventory, PostgresRetained } from '../databaseTypes'
 import type { LocalOperation } from '../deliveryTypes'
 import { formatRelativeTime } from '../format'
 import { usePolledResource } from '../hooks'
@@ -21,7 +21,7 @@ const LAMPS: Record<PostgresCluster['state'], LampState> = {
 }
 const EMPTY_DRAFT = { name: '', namespace: 'default', database: 'app', instances: '1', storageGiB: '1', version: '' }
 
-const clusterKey = (cluster: PostgresCluster) => `${cluster.namespace}/${cluster.name}`
+const clusterKey = (cluster: Pick<PostgresCluster, 'name' | 'namespace'>) => `${cluster.namespace}/${cluster.name}`
 
 export function PostgresDatabases({
   enabled,
@@ -58,6 +58,7 @@ export function PostgresDatabases({
   const operator = inventory.data?.operator
   const installError = installing || operator?.ready ? '' : installation?.error ?? ''
   const clusters = inventory.data?.clusters ?? []
+  const retained = inventory.data?.retained ?? []
   const selected = clusters.find((cluster) => clusterKey(cluster) === selectedKey) ?? null
   const updatable = operator?.managedBy === 'porto' && operator.version !== operator.availableVersion
 
@@ -101,9 +102,11 @@ export function PostgresDatabases({
     }, 'Unable to create PostgreSQL')
   }
 
-  function clusterPath(cluster: PostgresCluster) {
-    return `${BASE}/clusters/${encodeURIComponent(cluster.namespace)}/${encodeURIComponent(cluster.name)}`
+  function resourcePath(kind: 'clusters' | 'retained', cluster: Pick<PostgresCluster, 'name' | 'namespace'>) {
+    return `${BASE}/${kind}/${encodeURIComponent(cluster.namespace)}/${encodeURIComponent(cluster.name)}`
   }
+
+  const clusterPath = (cluster: PostgresCluster) => resourcePath('clusters', cluster)
 
   function setRunning(cluster: PostgresCluster, running: boolean) {
     void run('lifecycle', async () => {
@@ -112,13 +115,32 @@ export function PostgresDatabases({
     }, `Unable to ${running ? 'start' : 'stop'} ${cluster.name}`)
   }
 
-  function remove(cluster: PostgresCluster) {
-    if (!window.confirm(`Delete PostgreSQL ${cluster.name} in ${cluster.namespace}? Its volumes and all data are permanently removed. Porto has no backup of it.`)) return
+  function remove(cluster: PostgresCluster, eraseData: boolean) {
+    const consequence = eraseData
+      ? 'Its volumes and all data are permanently removed. Porto has no backup of it.'
+      : 'Its volumes are kept, so you can restore it under the same name or erase the data later.'
+    if (!window.confirm(`Delete PostgreSQL ${cluster.name} in ${cluster.namespace}? ${consequence}`)) return
     void run('delete', async () => {
-      await apiSend(`${clusterPath(cluster)}?${query}&confirm=${encodeURIComponent(cluster.name)}`, 'DELETE')
+      await apiSend(`${clusterPath(cluster)}?${query}&confirm=${encodeURIComponent(cluster.name)}${eraseData ? '&eraseData=true' : ''}`, 'DELETE')
       setSelectedKey(null)
-      return `Deleting ${cluster.name}.`
+      return eraseData ? `Deleting ${cluster.name} and its data.` : `Deleting ${cluster.name}. Its data is kept.`
     }, `Unable to delete ${cluster.name}`)
+  }
+
+  function restore(kept: PostgresRetained) {
+    void run('restore', async () => {
+      await apiSend(`${resourcePath('retained', kept)}/restore?${query}`, 'POST')
+      setSelectedKey(clusterKey(kept))
+      return `Restoring ${kept.name}. It gets a new password.`
+    }, `Unable to restore ${kept.name}`)
+  }
+
+  function erase(kept: PostgresRetained) {
+    if (!window.confirm(`Erase the data kept from PostgreSQL ${kept.name} in ${kept.namespace}? This cannot be undone. Porto has no backup of it.`)) return
+    void run('erase', async () => {
+      await apiSend(`${resourcePath('retained', kept)}?${query}&confirm=${encodeURIComponent(kept.name)}`, 'DELETE')
+      return `Erased the data kept from ${kept.name}.`
+    }, `Unable to erase ${kept.name}`)
   }
 
   const controls = (
@@ -215,6 +237,26 @@ export function PostgresDatabases({
                 ]}
               />
             )}
+            {retained.length > 0 && (
+              <section className="drawerPanel" aria-label="Kept data">
+                <h3>Kept data</h3>
+                <p>Volumes from deleted clusters. They use disk space until you restore or erase them.</p>
+                <ul className="retainedDatabases">
+                  {retained.map((kept) => (
+                    <li key={clusterKey(kept)}>
+                      <div>
+                        <strong>{kept.name}</strong>
+                        <small>{[kept.namespace, `${kept.volumes.length} volume(s)`, kept.storage, `deleted ${formatRelativeTime(kept.deletedAt)}`].filter(Boolean).join(' / ')}</small>
+                      </div>
+                      <div className="maintenanceBar">
+                        <button type="button" aria-label={`Restore ${kept.name}`} disabled={busy !== '' || !operator.ready} onClick={() => restore(kept)}>Restore</button>
+                        <button type="button" className="destructiveAction" aria-label={`Erase data of ${kept.name}`} disabled={busy !== ''} onClick={() => erase(kept)}>Erase data</button>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            )}
           </div>
         )}
 
@@ -235,7 +277,8 @@ export function PostgresDatabases({
                   {selected.state === 'stopped' || selected.state === 'stopping'
                     ? <button type="button" disabled={busy !== ''} onClick={() => setRunning(selected, true)}>Start</button>
                     : <button type="button" disabled={busy !== '' || selected.state === 'deleting'} onClick={() => setRunning(selected, false)}>Stop</button>}
-                  <button type="button" className="destructiveAction" disabled={busy !== '' || selected.state === 'deleting'} onClick={() => remove(selected)}>Delete</button>
+                  <button type="button" disabled={busy !== ''} onClick={() => remove(selected, false)}>Delete, keep data</button>
+                  <button type="button" className="destructiveAction" disabled={busy !== ''} onClick={() => remove(selected, true)}>Delete with data</button>
                 </div>
               ) : <p>Porto did not create this cluster, so it is read-only here.</p>}
             </section>

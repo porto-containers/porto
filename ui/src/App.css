@@ -3448,6 +3448,29 @@ button:disabled {
   min-width: 0;
 }
 
+.retainedDatabases {
+  display: grid;
+  gap: 8px;
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.retainedDatabases > li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 14px;
+  border-top: 1px solid var(--line);
+  padding-top: 8px;
+}
+
+.retainedDatabases small {
+  display: block;
+  color: var(--ink-soft);
+}
+
 .databaseForm {
   grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
   align-items: end;
