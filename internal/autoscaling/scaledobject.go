@@ -146,7 +146,7 @@ func (m *Manager) ApplyScaledObject(ctx context.Context, cluster string, spec Sc
 	if spec.CooldownPeriod != 0 {
 		_ = unstructured.SetNestedField(object.Object, int64(spec.CooldownPeriod), "spec", "cooldownPeriod")
 	}
-	if err := checkOwned(ctx, connection.client, object); err != nil {
+	if err := installer.CheckOwned(ctx, connection.client, object); err != nil {
 		return err
 	}
 	return connection.client.Patch(ctx, object, client.Apply, client.FieldOwner("porto-autoscaling"))

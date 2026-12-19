@@ -336,7 +336,7 @@ func (m *Manager) configure(ctx context.Context, name string, cfg, old Config) e
 		if err != nil {
 			return err
 		}
-		if err := installManifest(ctx, connection.client, data); err != nil {
+		if err := installer.Install(ctx, connection.client, data); err != nil {
 			return err
 		}
 		if err := kedaReady(ctx, connection.client); err != nil {
@@ -545,7 +545,7 @@ func applyOwnedObject(ctx context.Context, c client.Client, object client.Object
 	}
 	u := &unstructured.Unstructured{Object: converted}
 	u.SetGroupVersionKind(gvks[0])
-	if err := checkOwned(ctx, c, u); err != nil {
+	if err := installer.CheckOwned(ctx, c, u); err != nil {
 		return err
 	}
 	return c.Patch(ctx, object, client.Apply, client.FieldOwner("porto-autoscaling"))

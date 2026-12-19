@@ -109,6 +109,12 @@ func (m *Manager) client(contextName string) (*session, error) {
 	return &session{dynamic: dynamicClient, metadata: metadataClient, discovery: discoveryClient, core: coreClient, identity: hex.EncodeToString(hash[:]), warnings: warnings}, nil
 }
 
+// APIError converts a Kubernetes API failure into a message that is safe to show.
+func APIError(err error) error { return apiError(err) }
+
+// ContextKey is the operation resource shared by every change to one context.
+func ContextKey(contextName string) string { return contextKey(contextName) }
+
 func apiError(err error) error {
 	if err == nil {
 		return nil

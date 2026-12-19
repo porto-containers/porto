@@ -128,6 +128,9 @@ func runCommandWithDiagnostics(args []string, diagnostics *logging.Session) erro
 	if args[0] == "image-analysis" {
 		return imageAnalysisCmd(args[1:])
 	}
+	if args[0] == "database" || args[0] == "databases" || args[0] == "db" {
+		return databaseCmd(args[1:])
+	}
 	if args[0] == "etcqlite" {
 		return etcqliteCmd(args[1:])
 	}
@@ -338,7 +341,10 @@ func scan(st *store.Store, args []string) error {
 		if err != nil {
 			return err
 		}
-		result, err := sqnsl.NewManager(nil).Sync(context.Background(), allProjects)
+		manager := sqnsl.NewManager(filepath.Join(st.Directory(), "sql-not-so-lite"), nil)
+		manager.Configure(sqnsl.OptionsFrom(settings))
+		result, err := manager.Sync(context.Background(), allProjects)
+		err = errors.Join(err, manager.Close())
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "porto: sql-not-so-lite integration: %v\n", err)
 		} else if result.Output != "" {
@@ -587,9 +593,12 @@ func pinPort(args []string) error {
 	return api("POST", fmt.Sprintf("/api/projects/%s/port", args[0]), map[string]int{"port": port}, os.Stdout)
 }
 
+const killSwitchUsage = "usage: porto kill-switch status|install [--adopt]|sync|cleanup"
+
 func killSwitchCmd(st *store.Store, args []string) error {
-	if len(args) != 1 {
-		return errors.New("usage: porto kill-switch status|install|sync|cleanup")
+	adopt := len(args) == 2 && args[0] == "install" && args[1] == "--adopt"
+	if len(args) != 1 && !adopt {
+		return errors.New(killSwitchUsage)
 	}
 	action := args[0]
 	if daemonUp() {
@@ -602,14 +611,23 @@ func killSwitchCmd(st *store.Store, args []string) error {
 		}
 		switch action {
 		case "status", "install", "sync", "cleanup":
-			return api(method, path, nil, os.Stdout)
+			var body any
+			if adopt {
+				body = map[string]bool{"adopt": true}
+			}
+			return api(method, path, body, os.Stdout)
 		default:
 			return fmt.Errorf("unsupported KillSwitch command %q", action)
 		}
 	}
 
-	manager := killswitch.NewManager(nil, nil)
 	ctx := context.Background()
+	settings, err := st.Settings(ctx)
+	if err != nil {
+		return err
+	}
+	manager := killswitch.NewManager(nil, nil)
+	manager.Configure(settings.KillSwitchPath, filepath.Join(st.Directory(), "kill-switch"))
 	switch action {
 	case "status":
 		status, err := manager.Probe(ctx)
@@ -618,7 +636,7 @@ func killSwitchCmd(st *store.Store, args []string) error {
 		}
 		return err
 	case "install":
-		status, err := manager.Install(ctx)
+		status, err := manager.Install(ctx, adopt)
 		if encodeErr := writeOutput(status); encodeErr != nil {
 			return encodeErr
 		}
@@ -626,10 +644,6 @@ func killSwitchCmd(st *store.Store, args []string) error {
 	case "sync":
 		return errors.New("daemon is not running; start it with 'porto daemon start' before syncing KillSwitch ports")
 	case "cleanup":
-		settings, err := st.Settings(ctx)
-		if err != nil {
-			return err
-		}
 		if !settings.KillSwitchEnabled {
 			return errors.New("KillSwitch integration is disabled")
 		}
@@ -800,7 +814,11 @@ Commands:
   porto run-config <project> [--command <command>] [--ready-path <path>] [--ready-body <json>] [--stop-command <command>] | --reset
   porto run-config <project> --preset <id> --model <model> [--args <arguments>] [--ready-path <path>]
   porto run-config --list-presets
-  porto kill-switch status|install|sync|cleanup
+  porto kill-switch status|install [--adopt]|sync|cleanup
+  porto database postgres list|install-operator --context <name>
+  porto database postgres create <name> --context <name> [--namespace default] [--instances 1] [--storage 1] [--version 18]
+  porto database postgres connection|stop|start|delete <name> --context <name> [--namespace default] [--reveal] [--confirm]
+  porto database sqlite list|create|delete|schema [name|id] [--confirm]
   porto sendbox start|stop <project>
   porto tailscale status
   porto tailscale expose <project|port> [--https-port 443] [--funnel]

@@ -1,137 +1,32 @@
 package autoscaling
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"fmt"
-	"io"
-	"net/http"
 	"time"
 
+	"github.com/porto-containers/porto/internal/kubemanifest"
 	appsv1 "k8s.io/api/apps/v1"
-	apiextensionsv1 "k8s.io/apiextensions-apiserver/pkg/apis/apiextensions/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/apimachinery/pkg/util/wait"
-	"k8s.io/apimachinery/pkg/util/yaml"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/karpenter/pkg/apis"
 )
 
 const kedaManifestURL = "https://github.com/kedacore/keda/releases/download/v" + KEDAVersion + "/keda-" + KEDAVersion + ".yaml"
 
+var installer = kubemanifest.Installer{OwnerLabel: ownerLabel, FieldOwner: "porto-autoscaling"}
+
 func downloadManifest(ctx context.Context, url string) ([]byte, error) {
-	request, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
-	if err != nil {
-		return nil, err
-	}
-	response, err := (&http.Client{Timeout: 2 * time.Minute}).Do(request)
-	if err != nil {
-		return nil, fmt.Errorf("download pinned autoscaling release: %w", err)
-	}
-	defer response.Body.Close()
-	if response.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("download pinned autoscaling release: HTTP %s", response.Status)
-	}
-	data, err := io.ReadAll(io.LimitReader(response.Body, 32<<20+1))
-	if err != nil {
-		return nil, err
-	}
-	if len(data) > 32<<20 {
-		return nil, errors.New("autoscaling release manifest exceeds 32 MiB")
-	}
-	return data, nil
-}
-
-func decodeManifest(data []byte) ([]*unstructured.Unstructured, error) {
-	decoder := yaml.NewYAMLOrJSONDecoder(bytes.NewReader(data), 4096)
-	var objects []*unstructured.Unstructured
-	for {
-		object := &unstructured.Unstructured{}
-		if err := decoder.Decode(&object.Object); errors.Is(err, io.EOF) {
-			break
-		} else if err != nil {
-			return nil, fmt.Errorf("decode autoscaling manifest: %w", err)
-		}
-		if object.GetKind() == "" {
-			continue
-		}
-		labels := object.GetLabels()
-		if labels == nil {
-			labels = map[string]string{}
-		}
-		labels[ownerLabel] = "porto"
-		object.SetLabels(labels)
-		objects = append(objects, object)
-	}
-	if len(objects) == 0 {
-		return nil, errors.New("empty autoscaling installation manifest")
-	}
-	return objects, nil
-}
-
-func checkOwned(ctx context.Context, c client.Client, object *unstructured.Unstructured) error {
-	existing := &unstructured.Unstructured{}
-	existing.SetGroupVersionKind(object.GroupVersionKind())
-	if err := c.Get(ctx, client.ObjectKeyFromObject(object), existing); err != nil {
-		if apierrors.IsNotFound(err) {
-			return nil
-		}
-		return err
-	}
-	if existing.GetLabels()[ownerLabel] != "porto" {
-		return fmt.Errorf("refusing to take ownership of foreign %s %s/%s; remove or manage that installation separately", object.GetKind(), object.GetNamespace(), object.GetName())
-	}
-	return nil
-}
-
-func installManifest(ctx context.Context, c client.Client, data []byte) error {
-	objects, err := decodeManifest(data)
-	if err != nil {
-		return err
-	}
-	// Refuse foreign installations before modifying any part of the release.
-	for _, object := range objects {
-		if err := checkOwned(ctx, c, object); err != nil {
-			return err
-		}
-	}
-	for _, object := range objects {
-		if err := c.Patch(ctx, object, client.Apply, client.FieldOwner("porto-autoscaling")); err != nil {
-			return fmt.Errorf("install %s %s: %w", object.GetKind(), object.GetName(), err)
-		}
-		if object.GetKind() == "CustomResourceDefinition" {
-			if err := waitCRD(ctx, c, object.GetName()); err != nil {
-				return err
-			}
-		}
-	}
-	return nil
-}
-
-func waitCRD(ctx context.Context, c client.Client, name string) error {
-	return wait.PollUntilContextTimeout(ctx, time.Second, 2*time.Minute, true, func(ctx context.Context) (bool, error) {
-		var crd apiextensionsv1.CustomResourceDefinition
-		if err := c.Get(ctx, types.NamespacedName{Name: name}, &crd); err != nil {
-			return false, err
-		}
-		for _, condition := range crd.Status.Conditions {
-			if condition.Type == apiextensionsv1.Established && condition.Status == apiextensionsv1.ConditionTrue {
-				return true, nil
-			}
-			if condition.Type == apiextensionsv1.NamesAccepted && condition.Status == apiextensionsv1.ConditionFalse {
-				return false, fmt.Errorf("autoscaling CRD %s rejected: %s", name, condition.Message)
-			}
-		}
-		return false, nil
-	})
+	return kubemanifest.Download(ctx, url, "")
 }
 
 func installKarpenter(ctx context.Context, c client.Client) error {
 	for _, data := range [][]byte{apis.NodePoolCRD, apis.NodeClaimCRD, []byte(nodeClassCRD)} {
-		if err := installManifest(ctx, c, data); err != nil {
+		if err := installer.Install(ctx, c, data); err != nil {
 			return err
 		}
 	}
@@ -140,7 +35,7 @@ func installKarpenter(ctx context.Context, c client.Client) error {
 
 func kedaReady(ctx context.Context, c client.Client) error {
 	for _, name := range []string{"scaledobjects.keda.sh", "scaledjobs.keda.sh", "triggerauthentications.keda.sh", "clustertriggerauthentications.keda.sh"} {
-		if err := waitCRD(ctx, c, name); err != nil {
+		if err := kubemanifest.WaitCRD(ctx, c, name); err != nil {
 			return fmt.Errorf("KEDA CRD readiness %s: %w", name, err)
 		}
 	}

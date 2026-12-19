@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/netip"
+	"regexp"
 	"strconv"
 	"strings"
 )
@@ -125,6 +126,11 @@ func (m *Manager) containerNetworkIdentities(ctx context.Context, names []string
 	return selected, nil
 }
 
+// nerdctl names attached interfaces eth<N>; Porto's live connect uses porto<N>.
+// Anything else, such as the pod veths of a kind node, was created inside the
+// container and is not a container network.
+var attachedInterfacePlaceholder = regexp.MustCompile(`^unknown-(eth|porto)[0-9]+$`)
+
 type inspectedNetworkEndpoint struct {
 	NetworkID, IPAddress, GlobalIPv6Address, MacAddress string
 }
@@ -203,13 +209,18 @@ func (m *Manager) reconcileInspectNetworkEndpoints(
 	if err != nil {
 		return false, err
 	}
+	changed := false
 	for name := range unresolved {
 		if _, recorded := selected[name]; recorded {
 			delete(unresolved, name)
+		} else if !attachedInterfacePlaceholder.MatchString(name) {
+			delete(unresolved, name)
+			delete(endpoints, name)
+			changed = true
 		}
 	}
 	if len(unresolved) == 0 {
-		return false, nil
+		return changed, nil
 	}
 	if inspected.ID == "" || len(selected) == 0 {
 		return false, fmt.Errorf("%w: unresolved container network endpoints require a container identity and recorded CNI networks", ErrUnavailable)

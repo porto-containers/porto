@@ -137,7 +137,9 @@ returning a canonical network ID. It does not infer network identity from
 interface numbers or label order. Existing endpoint fields, health, ports and
 mounts are retained. Missing, stale or ambiguous attachment evidence is reported
 explicitly; inspection never creates a placeholder network or changes runtime
-resources.
+resources. Only `eth<N>` and `porto<N>` interfaces are container attachments.
+Other interfaces created inside a container, such as the pod interfaces of a
+kind node, are left out of its networks, so inspect and exec keep working.
 
 When the Docker endpoint uses the event-backed inventory, successful creation
 waits until that healthy inventory contains the new container ID. Compose can

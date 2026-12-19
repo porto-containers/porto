@@ -128,7 +128,7 @@ porto stop <project>
   to replace the default termination signals.
   For model servers use `--preset ds4|llama.cpp|mlx-lm|vllm --model <model>
   [--args '<flags>']`.
-  The dashboard's Inference page also downloads ds4 models. No flags shows the configuration; `--reset` restores it.
+  The dashboard's Inference page also downloads ds4 models, and the menu bar starts, stops and changes the last one that ran. No flags shows the configuration; `--reset` restores it.
 - Ports are auto-assigned from `41000`; pin one with `porto port <project> 8080`.
   A running project is also routed at `http://<project>.porto.localhost:37680`.
 - `stop` is graceful. `kill` is forceful, and for Compose projects it runs
@@ -212,6 +212,31 @@ their stable channel. `porto kubernetes cluster upgrade <name> --version <releas
 upgrades one minor version at a time and interrupts the cluster, so ask first.
 See [newer Kubernetes releases](https://github.com/porto-containers/porto/blob/main/docs/kubernetes-upgrades.md#newer-kubernetes-releases).
 
+### Databases
+
+```sh
+porto database postgres install-operator --context <ctx>   # CloudNativePG, once per cluster
+porto database postgres create orders --context <ctx> --storage 5
+porto database postgres list --context <ctx>               # wait for "state": "ready"
+porto database postgres connection orders --context <ctx>
+porto database postgres stop|start orders --context <ctx>
+porto database postgres delete orders --context <ctx> --confirm   # keeps the volumes
+porto database postgres restore orders --context <ctx>
+porto database sqlite list
+porto database sqlite create notes
+porto database sqlite schema managed:notes                 # id from the list
+```
+
+- An operator that already exists is used as is. Clusters Porto didn't create
+  are read-only.
+- `delete --erase-data` and `erase` destroy data permanently. Ask first.
+- `connection --reveal` prints the password. Use it only when needed and keep it
+  out of reports and logs.
+- Porto sets up no PostgreSQL backups. `delete ... --confirm` removes the data
+  permanently for both engines, so ask first.
+- SQLite needs the sql-not-so-lite integration enabled in Settings. See
+  [databases](https://github.com/porto-containers/porto/blob/main/docs/databases.md).
+
 ## 7. Linux VMs
 
 ```sh
@@ -253,7 +278,7 @@ both size limits are in Settings.
 
 - **Ask before anything destructive or global.** Deleting clusters, VMs or
   volumes, `kill` on Compose projects, storage prunes, anything taking
-  `--confirm`, `docker activate`, `https install`, `tailscale expose --funnel`
+  `--confirm`, `kill-switch install --adopt`, `docker activate`, `https install`, `tailscale expose --funnel`
   and default-context changes
   affect the user's data or machine-wide settings. Some act immediately with no
   prompt, so explain the effect and let the user decide.

@@ -112,8 +112,13 @@ export type Settings = {
   protectedBranches: string[]
   sqlNotSoLiteEnabled: boolean
   etcqliteEnabled?: boolean
+  sqlNotSoLitePath?: string
+  sqlNotSoLiteURL?: string
+  sqlNotSoLiteTokenFile?: string
   killSwitchEnabled: boolean
+  killSwitchPath?: string
   sendboxEnabled: boolean
+  inferenceSwapWhenIdle?: boolean
   dockerEnabled: boolean
   dockerAutoPruneEnabled: boolean
   kubernetesEnabled: boolean
@@ -204,6 +209,10 @@ export type IntegrationStatus = {
   state: 'disabled' | 'idle' | 'running' | 'ready' | 'error'
   message: string
   updatedAt: string
+  managedBy?: 'porto' | 'external'
+  endpoint?: string
+  version?: string
+  binaryPath?: string
 }
 
 export type TailscaleExposure = {
@@ -233,6 +242,8 @@ export type KillSwitchStatus = {
   supported: boolean
   installed: boolean
   binaryPath?: string
+  managedBy?: 'porto' | 'external'
+  adoptable?: boolean
   version?: string
   autoKillEnabled: boolean | null
   userPorts: number[]

@@ -285,7 +285,7 @@ function AppShell() {
         {route === 'configs' && <ConfigMaps key={`configs:${activeKubeContext}`} context={activeKubeContext} contexts={kubeContexts} onContextChange={setKubeContext} />}
         {route === 'secrets' && <Secrets key={`secrets:${activeKubeContext}`} context={activeKubeContext} contexts={kubeContexts} onContextChange={setKubeContext} />}
         {route === 'nodes' && <Nodes key={`nodes:${activeKubeContext}`} context={activeKubeContext} contexts={kubeContexts} onContextChange={setKubeContext} />}
-        {route === 'databases' && <Databases />}
+        {route === 'databases' && <Databases settings={settings} context={activeKubeContext} contexts={kubeContexts} onContextChange={setKubeContext} />}
         {route === 'machines' && <Machines />}
         {route === 'diagnostics' && <Suspense fallback={<p role="status">Loading diagnostics...</p>}><Diagnostics /></Suspense>}
         {route === 'activity' && <Activity />}

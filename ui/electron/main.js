@@ -28,7 +28,9 @@ const {
   dockerBootstrapCommand,
   inspectBundledDockerToolchain,
   inspectDaemon,
+  commandLocalInference,
   inspectDockerStatus,
+  inspectLocalInference,
   inspectWindowsDaemonProcesses,
   inspectWindowsProcessIdentity,
   installDockerContext,
@@ -49,6 +51,7 @@ const {
   dockerEngineState,
   dockerEngineStatusLabel,
 } = require('./docker-engine-menu.cjs')
+const { createLocalInferenceControl } = require('./local-inference-menu.cjs')
 const {
   DEFAULT_DESKTOP_PREFERENCES,
   loadDesktopPreferences,
@@ -72,7 +75,7 @@ const APP_ID = 'dev.mbianchi.porto'
 const APP_ICON = path.join(__dirname, 'assets', 'porto.png')
 const UPDATE_CHECK_MENU_ID = 'porto-check-for-updates'
 const DAEMON_URL = 'http://127.0.0.1:37623'
-const DOCKER_ENGINE_POLL_INTERVAL = 10000
+const TRAY_POLL_INTERVAL = 10000
 const windows = new Set()
 const execFileAsync = promisify(execFile)
 let desktopPreferences = { ...DEFAULT_DESKTOP_PREFERENCES }
@@ -90,7 +93,17 @@ let tray = null
 let dockerEngineObserved = 'checking'
 let dockerEngineTransition = null
 let dockerEngineRefreshing = false
-let dockerEngineTimer = null
+let trayTimer = null
+const localInference = createLocalInferenceControl({
+  inspect: () => inspectLocalInference({ daemonURL: DAEMON_URL }),
+  command: (action, body) => commandLocalInference(action, body, { daemonURL: DAEMON_URL }),
+  onChange: () => refreshTrayMenu(),
+  onError: (title, error) => {
+    const diagnostic = runtimeFailureDiagnostic(error)
+    console.error('Local inference %s: %s', title, diagnostic)
+    dialog.showErrorBox(`Local inference ${title}`, diagnostic)
+  },
+})
 let quitting = false
 let desktopLogging = null
 
@@ -211,6 +224,7 @@ function trayMenuTemplate() {
     },
     { type: 'separator' },
     ...dockerEngineMenuItems(currentDockerEngineState(), toggleDockerEngine),
+    ...localInference.menuItems(),
     { type: 'separator' },
     updateCheckMenuItem(),
     { type: 'separator' },
@@ -262,11 +276,16 @@ async function refreshDockerEngineState() {
   refreshTrayMenu()
 }
 
-function startDockerEngineMonitor() {
-  if (dockerEngineTimer !== null) return
+function refreshTrayState() {
   void refreshDockerEngineState()
-  dockerEngineTimer = setInterval(() => { void refreshDockerEngineState() }, DOCKER_ENGINE_POLL_INTERVAL)
-  dockerEngineTimer.unref?.()
+  void localInference.refresh()
+}
+
+function startTrayMonitor() {
+  if (trayTimer !== null) return
+  refreshTrayState()
+  trayTimer = setInterval(refreshTrayState, TRAY_POLL_INTERVAL)
+  trayTimer.unref?.()
 }
 
 async function confirmDockerEngineStop() {
@@ -1157,7 +1176,7 @@ app.whenReady().then(async () => {
       }
     }
   }
-  startDockerEngineMonitor()
+  startTrayMonitor()
   if (!startHidden || trayError !== null) createWindow()
   bootstrapWindow.close()
   if (trayError !== null) {
@@ -1187,7 +1206,7 @@ app.on('before-quit', () => {
   quitting = true
   if (updateCheckTimer !== null) clearInterval(updateCheckTimer)
   if (updateLogCleanupTimer !== null) clearInterval(updateLogCleanupTimer)
-  if (dockerEngineTimer !== null) clearInterval(dockerEngineTimer)
+  if (trayTimer !== null) clearInterval(trayTimer)
 })
 
 app.on('window-all-closed', () => {

@@ -71,3 +71,15 @@ test('environment log size limits are shown as read-only', async ({ page }) => {
   await expect(logs.getByText(/PORTO_LOG_MAX_FILE_MB or PORTO_LOG_MAX_TOTAL_MB sets these limits/)).toBeVisible()
   await expect(logs.getByRole('button', { name: 'Save log settings', exact: true })).toBeEnabled()
 })
+
+test('waiting for an idle engine before a model change is off until enabled', async ({ page }) => {
+  const saved = await mockSettings(page, settings)
+  await page.goto('/#/settings')
+  const section = page.getByRole('region', { name: 'Change local models from the menu bar.' })
+  const wait = section.getByRole('checkbox', { name: /Wait for the engine to go idle/ })
+  await expect(wait).not.toBeChecked()
+  await wait.check()
+  await section.getByRole('button', { name: 'Save inference setting', exact: true }).click()
+  await expect.poll(() => saved.length).toBe(1)
+  expect(saved[0]).toMatchObject({ inferenceSwapWhenIdle: true })
+})

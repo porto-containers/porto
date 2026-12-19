@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -754,6 +755,66 @@ func TestRecordedUnknownPrefixNetworkIsNotRewritten(t *testing.T) {
 	endpoint := inspected.NetworkSettings.Networks["unknown-eth0"]
 	if len(inspected.NetworkSettings.Networks) != 1 || endpoint.NetworkID != "synthetic-real-network-id" || endpoint.IPAddress != "10.88.0.2" {
 		t.Fatalf("a real recorded unknown-prefix network was changed or rejected: %s, %v", result, err)
+	}
+}
+
+func TestContainerInspectOmitsInterfacesCreatedInsideTheContainer(t *testing.T) {
+	const pods = `"unknown-vethb2cf7f5f":{"IPAddress":"10.244.0.1","IPPrefixLen":32,"MacAddress":"02:00:00:00:01:01"},
+		"unknown-veth0a1b2c3d":{"IPAddress":"10.244.0.1","IPPrefixLen":32,"MacAddress":"02:00:00:00:01:02"},
+		"unknown-cni0":{}`
+	for _, test := range []struct {
+		name, recorded, endpoints, output string
+		want                              map[string]string
+	}{
+		{name: "named attachment", recorded: `["kind"]`,
+			endpoints: `{"kind":{"IPAddress":"10.89.0.2"},` + pods + `}`,
+			output:    `[{"Name":"kind","ID":"synthetic-kind-id"}]`,
+			want:      map[string]string{"kind": "synthetic-kind-id"}},
+		{name: "unresolved attachment", recorded: `["kind"]`,
+			endpoints: `{"unknown-eth0":{"IPAddress":"10.89.0.2"},` + pods + `}`,
+			output:    `[{"Name":"kind","ID":"synthetic-kind-id","Containers":{"synthetic-node":{"IPv4Address":"10.89.0.2/24"}}}]`,
+			want:      map[string]string{"kind": "synthetic-kind-id"}},
+		{name: "no attachments", recorded: `["none"]`, endpoints: `{` + pods + `}`, want: map[string]string{}},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			document, err := json.Marshal(map[string]any{
+				"Id": "synthetic-node", "Config": map[string]any{"Labels": map[string]string{nerdctlNetworksLabel: test.recorded}},
+				"NetworkSettings": map[string]any{"Networks": json.RawMessage(test.endpoints)},
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			queries := 0
+			runner := &fakeRunner{handler: func(command runtimes.Command) ([]byte, error) {
+				queries++
+				if test.output == "" || command.Name != "nerdctl" || strings.Join(command.Args, " ") != "network inspect kind" {
+					return nil, fmt.Errorf("an in-container interface was queried as a network: %+v", command)
+				}
+				return []byte(test.output), nil
+			}}
+			result, err := New(runner).completeInspectNetworkIdentities(context.Background(), document)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var inspected struct {
+				NetworkSettings struct {
+					Networks map[string]struct{ NetworkID, IPAddress string }
+				}
+			}
+			if err := json.Unmarshal(result, &inspected); err != nil {
+				t.Fatal(err)
+			}
+			got := map[string]string{}
+			for name, endpoint := range inspected.NetworkSettings.Networks {
+				got[name] = endpoint.NetworkID
+				if endpoint.IPAddress != "10.89.0.2" {
+					t.Fatalf("attachment address changed: %s", result)
+				}
+			}
+			if !maps.Equal(got, test.want) || queries > 1 {
+				t.Fatalf("networks = %v after %d queries, want %v", got, queries, test.want)
+			}
+		})
 	}
 }
 

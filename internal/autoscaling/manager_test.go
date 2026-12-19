@@ -280,7 +280,7 @@ apiVersion: apps/v1
 kind: Deployment
 metadata: {name: keda-operator, namespace: keda}
 `)
-	if err := installManifest(ctx, c, data); err == nil || !strings.Contains(err.Error(), "foreign") {
+	if err := installer.Install(ctx, c, data); err == nil || !strings.Contains(err.Error(), "foreign") {
 		t.Fatalf("foreign installation was adopted: %v", err)
 	}
 	var first appsv1.Deployment
@@ -294,7 +294,7 @@ func TestManifestApplyIsIdempotentAndReportsErrors(t *testing.T) {
 	c := installationClient(t)
 	data := []byte("apiVersion: apps/v1\nkind: Deployment\nmetadata: {name: keda-operator, namespace: keda}\n")
 	for range 2 {
-		if err := installManifest(ctx, c, data); err != nil {
+		if err := installer.Install(ctx, c, data); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -303,7 +303,7 @@ func TestManifestApplyIsIdempotentAndReportsErrors(t *testing.T) {
 		t.Fatalf("installation ownership missing: %+v, %v", deployment.Labels, err)
 	}
 	for _, invalid := range []string{"", "not: [valid: yaml", "metadata: {name: no-kind}"} {
-		if err := installManifest(ctx, c, []byte(invalid)); err == nil {
+		if err := installer.Install(ctx, c, []byte(invalid)); err == nil {
 			t.Fatalf("invalid installation manifest accepted: %q", invalid)
 		}
 	}
@@ -312,7 +312,7 @@ func TestManifestApplyIsIdempotentAndReportsErrors(t *testing.T) {
 			return errors.New("admission denied")
 		},
 	})
-	if err := installManifest(ctx, broken, data); err == nil || !strings.Contains(err.Error(), "admission denied") {
+	if err := installer.Install(ctx, broken, data); err == nil || !strings.Contains(err.Error(), "admission denied") {
 		t.Fatalf("API installation error hidden: %v", err)
 	}
 }
