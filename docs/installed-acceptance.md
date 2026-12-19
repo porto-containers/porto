@@ -10,8 +10,7 @@ The two installed-package matrices collect every platform's result even when
 one sibling fails. A canceled build is not qualification evidence, and
 rebuilding all canceled siblings repeatedly obscures independent defects.
 This diagnostic/release need can consume more minutes in a failing run;
-every row except the flaky, non-blocking Windows ARM64 row remains required
-and any other failure still fails CI. Other CI matrices retain their normal
+every row remains required and any failure still fails CI. Other CI matrices retain their normal
 fail-fast policy.
 
 ## What the gate exercises
@@ -125,7 +124,7 @@ cross-build on an ARM host or an ARM cross-build on an x64 host "native":
 | macOS AMD64 (deprecated) | none; Intel macOS CI rows were removed |
 | macOS ARM64 | `native-installers`, `macos-latest` |
 | Windows AMD64 | `native-installers`, `windows-2025` |
-| Windows ARM64 (deprecated runner, non-blocking, to be removed) | `native-installers`, `windows-11-arm` |
+| Windows ARM64 | none; Windows ARM64 CI rows were removed |
 
 Hosted fixtures explicitly select **Lima/QEMU TCG**, using Lima's supported
 per-user `override.yaml` configuration and QEMU executable selection. The
@@ -140,10 +139,7 @@ then serves these immutable inputs without upstream network access during
 boot/configuration; the guest still authenticates archives with its Ubuntu
 keyring and resolves/installs packages through real APT. See
 [CI documentation](ci-cd.md) for the bootstrap details.
-On Windows ARM64, preparation overlaps the independent native installer build.
-The owned preparation worker must finish successfully before installed acceptance
-starts; a failed build cancels and joins that worker. Acceptance revalidates the
-same immutable cache normally. Both clean-install and post-update passes, their
+Both clean-install and post-update passes, their
 assertions, and all existing command and job deadlines remain unchanged.
 Linux/macOS install their documented QEMU
 prerequisite; Windows must select its shipped architecture-matched QEMU.
@@ -184,9 +180,7 @@ same gate with the `default` backend to qualify the normal first-run driver.
 Do not infer a capability blocker from a fail-fast cancellation. A concrete
 unsupported host, unavailable runner/toolchain, missing prerequisite, failed
 download or failed real workflow is a failed/unqualified row, never a skip,
-host-CLI fallback or another platform's pass. A failed Windows ARM64 row stays
-unqualified even though its [`continue-on-error`](ci-cd.md#ci-details) keeps
-the workflow green.
+host-CLI fallback or another platform's pass.
 
 Build macOS DMGs/archives only on macOS with the existing documented
 [Icon Composer toolchain](ci-cd.md#ci-details). The acceptance scripts never
