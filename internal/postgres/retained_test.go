@@ -149,3 +149,28 @@ func TestRestoreWaitsForTheOldInstances(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestCreateWaitsUntilErasedVolumesAreGone(t *testing.T) {
+	ctx := context.Background()
+	erased := ordersVolume("orders-1", "ready")
+	// Kubernetes holds the volume until the pod that used it is gone.
+	erased.Finalizers = []string{"kubernetes.io/pvc-protection"}
+	manager, c := testManager(t, append(operator("porto", "1.31.0", true), ordersCluster(), erased)...)
+	if err := manager.Delete(ctx, ordersTarget, false); err != nil {
+		t.Fatal(err)
+	}
+	if err := manager.Erase(ctx, ordersTarget); err != nil {
+		t.Fatal(err)
+	}
+	request := CreateRequest{Context: "porto-dev", Namespace: "shop", Name: "orders"}
+	_, err := manager.Create(ctx, request)
+	requireCode(t, err, http.StatusConflict)
+	claim := volume(t, c, "orders-1")
+	claim.Finalizers = nil
+	if err := c.Update(ctx, claim); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := manager.Create(ctx, request); err != nil {
+		t.Fatal(err)
+	}
+}

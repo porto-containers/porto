@@ -47,6 +47,30 @@ func adoptable(claim corev1.PersistentVolumeClaim) bool {
 	return len(claim.OwnerReferences) == 0 && claim.DeletionTimestamp == nil && claim.Annotations[serialAnnotation] != ""
 }
 
+// settled refuses a name whose previous cluster is still being removed. CloudNativePG
+// would count a volume that is about to disappear and leave the new cluster unrecoverable.
+func settled(ctx context.Context, c client.Client, target Target) error {
+	object := newCluster(target)
+	if err := c.Get(ctx, client.ObjectKeyFromObject(object), object); err == nil && object.GetDeletionTimestamp() == nil {
+		return conflict("PostgreSQL cluster %s/%s already exists.", target.Namespace, target.Name)
+	} else if client.IgnoreNotFound(err) != nil {
+		return kubeadmin.APIError(err)
+	}
+	var pods corev1.PodList
+	if err := c.List(ctx, &pods, client.InNamespace(target.Namespace), client.MatchingLabels{clusterLabel: target.Name}); err != nil {
+		return kubeadmin.APIError(err)
+	}
+	volumes, err := clusterVolumes(ctx, c, target)
+	if err != nil {
+		return kubeadmin.APIError(err)
+	}
+	leaving := slices.ContainsFunc(volumes, func(claim corev1.PersistentVolumeClaim) bool { return claim.DeletionTimestamp != nil })
+	if len(pods.Items) > 0 || leaving {
+		return conflict("The previous PostgreSQL cluster %s/%s is still being removed. Try again in a moment.", target.Namespace, target.Name)
+	}
+	return nil
+}
+
 // Delete removes the cluster. Its volumes are kept for Restore unless eraseData
 // is set, in which case Kubernetes removes them through owner references.
 func (m *Manager) Delete(ctx context.Context, target Target, eraseData bool) error {
@@ -228,12 +252,8 @@ func (m *Manager) Restore(ctx context.Context, target Target) (Cluster, error) {
 	if !status.Ready {
 		return Cluster{}, conflict("A ready CloudNativePG operator is required first. %s", status.Message)
 	}
-	var pods corev1.PodList
-	if err := c.List(ctx, &pods, client.InNamespace(target.Namespace), client.MatchingLabels{clusterLabel: target.Name}); err != nil {
-		return Cluster{}, kubeadmin.APIError(err)
-	}
-	if len(pods.Items) > 0 {
-		return Cluster{}, conflict("PostgreSQL cluster %s/%s is still shutting down. Try again in a moment.", target.Namespace, target.Name)
+	if err := settled(ctx, c, target); err != nil {
+		return Cluster{}, err
 	}
 	object := newCluster(target)
 	object.SetLabels(map[string]string{ownerLabel: "porto"})

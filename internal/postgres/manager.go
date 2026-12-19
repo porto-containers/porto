@@ -246,6 +246,9 @@ func (m *Manager) Create(ctx context.Context, request CreateRequest) (Cluster, e
 	if slices.ContainsFunc(volumes, adoptable) {
 		return Cluster{}, conflict("Data from a deleted PostgreSQL cluster named %s is still kept in namespace %s. Restore it, erase it, or choose another name.", request.Name, request.Namespace)
 	}
+	if err := settled(ctx, c, Target{request.Context, request.Namespace, request.Name}); err != nil {
+		return Cluster{}, err
+	}
 	namespace := &corev1.Namespace{ObjectMeta: metav1.ObjectMeta{Name: request.Namespace}}
 	if err := c.Create(ctx, namespace); err != nil && !apierrors.IsAlreadyExists(err) {
 		// A namespaced identity may use an existing namespace without create access.
