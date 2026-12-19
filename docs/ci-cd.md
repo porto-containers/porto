@@ -349,10 +349,8 @@ directory provider to support real reads before reaching Docker. This bounded
 readiness gate does not restart a stopped distribution, probe an unselected
 one, or retry permission errors; read-only status never touches its filesystem.
 
-Hosted Windows ARM64 does not provide the nested virtualization needed for WSL
-2. That row verifies native HTTPS/ConPTY and architecture-matched Linux ELF
-artifacts rather than claiming a real ARM64 WSL workflow. The complete platform
-boundaries are in [Windows development integration](windows-integration.md).
+No CI row runs on Windows ARM64, so nothing here qualifies an ARM64 WSL
+workflow. The complete platform boundaries are in [Windows development integration](windows-integration.md).
 
 The `cross-build` matrix compiles `./cmd/porto` with `CGO_ENABLED=0` in six
 independent jobs, one for each release target (`linux`, `darwin`, and `windows`
@@ -505,19 +503,17 @@ Deferring this matrix is an explicit coverage tradeoff, not a fix for those upst
 timing problems. Passing the default gate does **not** establish full
 software-emulated Lima migration, native-resource integration, or engine-restart
 acceptance. Those results require a separate successful run on the selected
-revision and platform. Only the deprecated `windows-11-arm` cells use
-`continue-on-error` (see [CI details](#ci-details)); their failures are still
-failures, not acceptance.
+revision and platform.
 
 Once the manual workflow is available on the repository's default branch, run
 one platform/phase against an explicit branch or tag:
 
 ```sh
 gh workflow run emulated-runtime.yml --ref <branch-or-tag> \
-  -f platform=windows-11-arm -f phase=migration
+  -f platform=windows-2025 -f phase=migration
 ```
 
-Use `platform=all` and `phase=all` for all 12 cells, or select
+Use `platform=all` and `phase=all` for all 9 cells, or select
 `platform=ubuntu-26.04-arm` for the unaccelerated Linux Lima row. Manual failures remain
 failures, and canceled or unrun cells never count as accepted.
 Select `platform=macos-latest` for Apple Silicon; the input choices and full
@@ -738,15 +734,12 @@ download retries remain in place. Runner APT index refreshes go through
 five attempts, so a mirror hiccup fails or retries at refresh time instead of
 surfacing later as `Unable to locate package`.
 
-**Windows 11 Arm CI rows are deprecated and will be removed.** Hosted
-`windows-11-arm` runners are inherently flaky, so every Windows ARM64 row
-(platform networking, native filesystem, native installers and emulated
-runtime) uses job-level `continue-on-error` and runs
-`.github/actions/deprecated-runner`, which emits a `Windows 11 Arm deprecated`
-warning annotation. A failed Windows ARM64 row neither fails the workflow nor
-cancels fail-fast siblings. It still runs every step and is reported as failed,
-so it never counts as Windows ARM64 qualification evidence. These rows will be
-deleted rather than repaired. The `windows/arm64` cross build stays blocking.
+**Windows ARM64 has no CI rows.** Hosted `windows-11-arm` runners were too
+unreliable: they lack nested virtualization, so installed-package checks ran a
+software-emulated guest that could miss its deadlines. The former platform
+networking, native filesystem, native installer and emulated runtime rows were
+removed. The blocking `windows/arm64` cross build and the release packages remain,
+so those packages are built but not run or installed on Windows ARM64 by CI.
 
 **Intel macOS has no CI rows.** Homebrew no longer supports macOS Intel x86_64
 (no bottles, so `brew install qemu` builds from source and exceeds the
@@ -757,7 +750,8 @@ Only the blocking `darwin/amd64` cross build and release target remain until
 that target is dropped. All other rows remain blocking.
 
 Installers are retained for three days as
-`desktop-installers-<darwin|windows>-<amd64|arm64>` CI artifacts. Artifact
+`desktop-installers-darwin-arm64` and `desktop-installers-windows-amd64` CI
+artifacts. Artifact
 compression is disabled because DMGs, EXEs, and desktop tarballs are already
 compressed; file-integrity validation and retention remain unchanged.
 They use the application version with `+ci.<run-number>` build metadata, so a
@@ -779,11 +773,8 @@ requires software emulation because nested Virtualization.framework support is
 unavailable; matching the host architecture keeps its guest agent/runtime helper
 aligned without cross-architecture x86 emulation. The first `docker run` keeps
 a one-minute budget, raised to five minutes only for that software-emulated
-fixture, inside the unchanged 20-minute suite deadline. Windows ARM64 hosted runners
-also use TCG through Lima's QEMU command override because nested WHPX cannot
-provide the required physical address width. This affects only disposable CI
-guests, not packaged runtime defaults or native WinFsp mounting. Windows x64
-retains WHPX, but its disposable Ubuntu guest boots with the documented
+fixture, inside the unchanged 20-minute suite deadline. Windows x64
+uses WHPX, but its disposable Ubuntu guest boots with the documented
 [`nousershstk` kernel parameter](https://docs.kernel.org/arch/x86/shstk.html).
 Some hosted Hyper-V CPUs advertise user shadow stacks without the CET XSAVE
 state needed to context-switch them, causing return-instruction shadow-stack
