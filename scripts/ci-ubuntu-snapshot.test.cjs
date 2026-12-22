@@ -125,7 +125,7 @@ test('prepares base-system binaries APT upgrades with a selected package from th
     ['uidmap', 'shadow', '1:4.13-3.4', 'optional'], ['login', 'shadow', '1:4.13-3.4', 'required'],
     ['shadow-extra', 'shadow', '1:4.13-3.4', 'optional'], ['login', 'shadow', '1:4.13-3.3', 'required'],
   ]) {
-    const relative = `pool/main/s/shadow/${name}_${version.replace(':', '%3a')}_arm64.deb`
+    const relative = `pool/main/s/shadow/${name}_${version.replaceAll(':', '%3a')}_arm64.deb`
     paths[`${name} ${version}`] = relative
     const bytes = Buffer.from(`Synthetic ${name} ${version}`)
     f.files.set(relative, bytes)
