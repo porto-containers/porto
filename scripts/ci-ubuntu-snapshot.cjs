@@ -154,6 +154,7 @@ async function prepareSnapshot(arch, {
   const routes = new Map()
   const packages = new Map()
   const providers = new Map()
+  const sources = new Map()
   const objects = new Map()
   const transfers = new Map()
   const failed = new AbortController()
@@ -218,9 +219,12 @@ async function prepareSnapshot(arch, {
       }
       const existing = objects.get(entry.Filename)
       if (existing && existing.hash !== entry.SHA256) throw new Error(`Snapshot package identity conflicts: ${entry.Filename}`)
+      const [, sourceName, sourceVersion] = /^(\S+)(?:\s+\(([^)]+)\))?$/.exec(entry.Source || entry.Package) || []
       const object = existing || {
         relative: entry.Filename, hash: entry.SHA256, size: Number(entry.Size),
         dependencies: dependencyNames(`${entry.Depends || ''},${entry['Pre-Depends'] || ''}`),
+        source: `${sourceName || entry.Package} ${sourceVersion || entry.Version}`,
+        base: ['required', 'important', 'standard'].includes(entry.Priority),
       }
       objects.set(entry.Filename, object)
       const append = (map, name) => {
@@ -228,6 +232,7 @@ async function prepareSnapshot(arch, {
         map.get(name).add(object)
       }
       append(packages, entry.Package)
+      append(sources, object.source)
       for (const name of dependencyNames(entry.Provides)) append(providers, name)
     }
   }, failed)
@@ -236,15 +241,20 @@ async function prepareSnapshot(arch, {
     'qemu-user-static', 'qemu-user-binfmt', 'docker.io']
   const visited = new Set()
   const selected = new Set()
+  // APT upgrades installed binaries built from the same source version in
+  // lockstep (uidmap pulls in login and passwd). Only base-system siblings can
+  // already be installed in the cloud image, so others are left out.
+  const select = (object) => {
+    if (selected.has(object)) return
+    selected.add(object)
+    pending.push(...object.dependencies)
+    for (const sibling of sources.get(object.source) || []) if (sibling.base) select(sibling)
+  }
   for (let next = 0; next < pending.length; next++) {
     const name = pending[next]
     if (visited.has(name)) continue
     visited.add(name)
-    const candidates = new Set([...(packages.get(name) || []), ...(providers.get(name) || [])])
-    for (const object of candidates) {
-      selected.add(object)
-      pending.push(...object.dependencies)
-    }
+    for (const object of new Set([...(packages.get(name) || []), ...(providers.get(name) || [])])) select(object)
   }
   if (!packages.has('qemu-user-static') && !packages.has('qemu-user-binfmt')) {
     throw new Error('Snapshot has no QEMU binfmt package; refusing an incomplete bootstrap')
