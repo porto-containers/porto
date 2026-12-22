@@ -3,13 +3,13 @@ module github.com/porto-containers/porto
 go 1.27.3
 
 require (
-	cel.dev/cel-go v0.33.4
+	cel.dev/cel-go v0.33.5
 	github.com/Microsoft/go-winio v0.6.4
 	github.com/Microsoft/hcsshim v0.15.0
 	github.com/awslabs/operatorpkg v0.0.0-20261002163259-5e8ed3699dea
 	github.com/blang/semver/v4 v4.0.0
 	github.com/charmbracelet/x/xpty v0.1.4
-	github.com/coder/websocket v1.8.16
+	github.com/coder/websocket v1.8.17
 	github.com/containerd/cgroups/v3 v3.1.3
 	github.com/containerd/containerd/api v1.12.0
 	github.com/containerd/containerd/v2 v2.4.3
@@ -34,7 +34,7 @@ require (
 	github.com/pkg/sftp v1.13.13
 	github.com/tetratelabs/wazero v1.12.0
 	github.com/winfsp/cgofuse v1.6.0
-	github.com/zalando/go-keyring v0.2.8
+	github.com/zalando/go-keyring v0.2.9
 	golang.org/x/mod v0.44.0
 	golang.org/x/net v0.65.0
 	golang.org/x/sys v0.51.0
@@ -50,7 +50,7 @@ require (
 	k8s.io/utils v0.0.0-20260626114624-be93311217bd
 	modernc.org/sqlite v1.64.0
 	sigs.k8s.io/controller-runtime v0.25.3
-	sigs.k8s.io/karpenter v1.15.2
+	sigs.k8s.io/karpenter v1.15.3
 	sigs.k8s.io/yaml v1.6.0
 )
 

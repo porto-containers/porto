@@ -114,6 +114,37 @@ test('prepares all dependency alternatives and virtual providers without choosin
   }
 })
 
+test('prepares base-system binaries APT upgrades with a selected package from the same source', async (t) => {
+  const f = fixture(t)
+  let contents = [
+    'Package: qemu-user-binfmt', 'Version: 1.0', 'Architecture: arm64',
+    `Filename: ${f.packageFile}`, `Size: ${f.packageBytes.length}`, `SHA256: ${f.digest(f.packageBytes)}`, '', '',
+  ].join('\n')
+  const paths = {}
+  for (const [name, source, version, priority] of [
+    ['uidmap', 'shadow', '1:4.13-3.4', 'optional'], ['login', 'shadow', '1:4.13-3.4', 'required'],
+    ['shadow-extra', 'shadow', '1:4.13-3.4', 'optional'], ['login', 'shadow', '1:4.13-3.3', 'required'],
+  ]) {
+    const relative = `pool/main/s/shadow/${name}_${version.replaceAll(':', '%3a')}_arm64.deb`
+    paths[`${name} ${version}`] = relative
+    const bytes = Buffer.from(`Synthetic ${name} ${version}`)
+    f.files.set(relative, bytes)
+    contents += [`Package: ${name}`, `Source: ${source}`, `Version: ${version}`, `Priority: ${priority}`, 'Architecture: arm64',
+      `Filename: ${relative}`, `Size: ${bytes.length}`, `SHA256: ${f.digest(bytes)}`, '', ''].join('\n')
+  }
+  const index = gzipSync(contents)
+  f.files.set(`dists/noble/main/binary-arm64/by-hash/SHA256/${f.digest(index)}`, index)
+  f.files.set('dists/noble/InRelease', Buffer.from(f.release.toString()
+    .replace(`${f.digest(f.index)} ${f.index.length}`, `${f.digest(index)} ${index.length}`)))
+  const repository = await prepareSnapshot('arm64', f.options)
+  t.after(() => repository.close())
+  const fetched = (key) => f.calls.includes(paths[key])
+  assert.ok(fetched('uidmap 1:4.13-3.4'))
+  assert.ok(fetched('login 1:4.13-3.4'), 'same-source base-system sibling')
+  assert.ok(!fetched('shadow-extra 1:4.13-3.4'), 'optional siblings cannot be preinstalled')
+  assert.ok(!fetched('login 1:4.13-3.3'), 'siblings come from the selected source version only')
+})
+
 test('the repository cannot proxy arbitrary requests, expose host files, or accept writes', async (t) => {
   const f = fixture(t)
   const repository = await prepareSnapshot('arm64', f.options)
