@@ -64,7 +64,8 @@
     "tar": "^8.1.5",
     "ejs": {
       "jake": "^13.0.3"
-    }
+    },
+    "plist": "^5.2.2"
   },
   "allowScripts": {
     "electron-winstaller": false
