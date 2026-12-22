@@ -19,6 +19,10 @@ updates:
       # v0.32.0+ moved to cel.dev/cel-go; the old path stays only for Kubernetes deps.
       - dependency-name: github.com/google/cel-go
         versions: ['>= 0.32.0']
+      # Karpenter and controller-runtime pin the Kubernetes minor. Bump k8s.io
+      # minors by hand together with them, or the shared PR cannot compile.
+      - dependency-name: k8s.io/*
+        update-types: ['version-update:semver-major', 'version-update:semver-minor']
 
   - package-ecosystem: npm
     directory: /ui
@@ -32,6 +36,11 @@ updates:
     ignore:
       - dependency-name: undici
         update-types: ['version-update:semver-major']
+
+  - package-ecosystem: npm
+    directory: /scripts/docker-clients
+    patterns: ['*']
+    multi-ecosystem-group: dependencies
 
   - package-ecosystem: github-actions
     # Composite actions under .github/actions are not scanned from / alone.

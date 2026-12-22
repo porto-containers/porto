@@ -50,7 +50,16 @@ claim that the upstream module-only advisory has disappeared.
 
 ## CI details
 
-The `go` job runs on `ubuntu-latest`, `macos-latest`, and `windows-latest` with the current stable toolchain, plus one extra `ubuntu-latest` job on `1.27.3` to guard the exact minimum version declared in `go.mod`. Linux runs `gofmt -l`, `go mod tidy -diff`, and `go test ./... -race`; the other platforms run the plain test suite.
+The `go` job runs on `ubuntu-latest` and `windows-latest` with the current stable toolchain, plus one extra `ubuntu-latest` job on `1.27.3` to guard the exact minimum version declared in `go.mod`. Linux runs `gofmt -l`, `go mod tidy -diff`, and `go test ./... -race`; Windows and the `macos` job run the plain test suite.
+
+Hosted macOS runners are scarce, and jobs that never get one fail the run. Each
+run therefore requests only two: `macos` runs vet, the Go suite, the native
+WebDAV mounts and the Lima development clients in sequence, while
+`native-installers` builds and exercises the DMG. Both take about 45 minutes, so
+sharing a runner does not lengthen the run. The macOS groups after the Go suite
+still run when an earlier one fails, and no macOS job sits in a fail-fast matrix
+where a missing runner would cancel Linux and Windows jobs. Add new macOS checks
+to one of these two jobs instead of creating another.
 
 The ordinary Go suite exercises the native-mount and WSL helper CLI contracts
 in owned subprocesses without mounting filesystems or starting WSL. It also
@@ -362,7 +371,7 @@ policy and overall cross-build job limit remain unchanged.
 
 Generic Linux x64 jobs use `ubuntu-latest`, including native containerd and
 KVM-backed Lima acceptance. ARM macOS jobs use `macos-latest`, including the
-native-filesystem and optional emulated-runtime rows. These rolling aliases track
+`macos` job and optional emulated-runtime rows. These rolling aliases track
 GitHub's stable images, which can lag the OS vendor's newest release during a
 rollout. Acceptance explicitly rejects the wrong architecture on rolling-image
 rows; a future alias change must not silently replace x64 Linux or ARM macOS
@@ -772,7 +781,7 @@ guests with no host mounts and a bounded 20-minute startup budget. Hosted macOS
 requires software emulation because nested Virtualization.framework support is
 unavailable; matching the host architecture keeps its guest agent/runtime helper
 aligned without cross-architecture x86 emulation. The first `docker run` keeps
-a one-minute budget, raised to five minutes only for that software-emulated
+a one-minute budget, raised to ten minutes only for that software-emulated
 fixture, inside the unchanged 20-minute suite deadline. Windows x64
 uses WHPX, but its disposable Ubuntu guest boots with the documented
 [`nousershstk` kernel parameter](https://docs.kernel.org/arch/x86/shstk.html).
@@ -1155,7 +1164,13 @@ the preflight without switching or pulling. The native installer script also
 checks before building or downloading runtime inputs. Missing or unsupported tools
 fail with setup instructions rather than a late packaging assertion.
 
-Dependency updates arrive through `.github/dependabot.yml`, which puts Go modules, dashboard packages, desktop packages, and GitHub Actions (workflows and the composite actions under `.github/actions/`) into one weekly multi-ecosystem pull request. Separate per-ecosystem pull requests each started a full CI matrix at once, and the stacked runs exhausted shared upstreams such as the Ubuntu snapshot service.
+Dependency updates arrive through `.github/dependabot.yml`, which puts Go modules, dashboard packages, desktop packages, the development-client fixtures, and GitHub Actions (workflows and the composite actions under `.github/actions/`) into one weekly multi-ecosystem pull request. Separate per-ecosystem pull requests each started a full CI matrix at once, and the stacked runs exhausted shared upstreams such as the Ubuntu snapshot service and the hosted macOS runners.
+
+Dependabot skips `k8s.io/*` minor and major updates. Karpenter and
+controller-runtime only compile against the Kubernetes minor they were released
+for, so one such bump breaks the whole shared pull request. Raise `k8s.io/*`,
+`sigs.k8s.io/controller-runtime` and `sigs.k8s.io/karpenter` together by hand;
+Kubernetes patch releases still arrive automatically.
 
 The Go module currently uses gRPC `v1.86.0-dev`, which includes the upstream
 fix for the missing-authority server panic,
