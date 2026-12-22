@@ -25,6 +25,7 @@ async function mock(page: Page, inventory: InferenceInventory) {
     if (request.method() !== 'GET') {
       const body = request.postData() ? request.postDataJSON() : null
       calls.push({ method: request.method(), path: url.pathname + url.search, body })
+      if (url.pathname.endsWith('/update')) return route.fulfill({ contentType: 'application/json', body: JSON.stringify({ message: 'Updated main from a1 to b2.' }) })
       const engine = inventory.engines[0]
       if (engine && url.pathname.startsWith('/api/inference/engines/7')) {
         if (request.method() === 'DELETE') engine.download = { ...engine.download!, status: 'canceled', message: 'Download canceled. Download again to resume.' }
@@ -97,4 +98,14 @@ test('adds an engine when none exists', async ({ page }) => {
   await page.getByLabel('ds4 folder').fill('~/demo-engine')
   await page.getByRole('button', { name: 'Add engine' }).click()
   await expect.poll(() => calls).toEqual([{ method: 'POST', path: '/api/scan', body: { roots: ['~/demo-engine'], depth: 1 } }])
+})
+
+test('updates ds4 on the chosen branch', async ({ page }) => {
+  const calls = await mock(page, { supported: true, memoryBytes: 64 * GIB, engines: [{ ...demoEngine(), branch: 'main' }] })
+  const panel = page.getByRole('region', { name: 'demo-engine' })
+  await expect(panel).toContainText('/synthetic/demo-engine · main')
+  page.once('dialog', (dialog) => void dialog.accept('next'))
+  await panel.getByRole('button', { name: 'Update ds4' }).click()
+  await expect.poll(() => calls.length).toBe(1)
+  expect(calls[0]).toEqual({ method: 'POST', path: '/api/inference/engines/7/update', body: { branch: 'next' } })
 })

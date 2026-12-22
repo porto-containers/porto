@@ -188,8 +188,13 @@ to another port, so it never loads a second copy of a model you started by hand.
 Downloads run ds4's script, which resumes interrupted files and verifies the
 checksums it knows. Most models need the Hugging Face CLI (`hf`). Downloading a
 model also points `ds4flash.gguf` at it. Canceling, or stopping the daemon, keeps
-partial files. Starting from this page does not run `git pull`, because a new
-ds4 version has to be rebuilt first. Server output goes to the project's
+partial files. Starting from this page does not run `git pull`. Select
+**Update ds4** (**Build ds4** before the first build) to fast-forward the checkout
+to the latest `origin/<branch>` and rebuild it. It asks for the branch, keeps the
+current one when left empty, builds from clean when the commit changed, and
+refuses to touch uncommitted changes or local commits that are not on origin.
+Offline, it keeps the current code and rebuilds. A running server keeps going
+and uses the new build after its next restart. Server output goes to the project's
 logs with the same age and size limits as every other app. The page is local only and is not available
 for remote environments.
 
