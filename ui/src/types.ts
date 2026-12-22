@@ -91,6 +91,7 @@ export type InferenceEngine = {
   pinnedPort: number
   runCommand: string
   built: boolean
+  branch?: string
   saved: boolean
   freeBytes: number
   config: InferenceConfig

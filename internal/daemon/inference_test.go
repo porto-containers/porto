@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -236,5 +237,49 @@ func TestInferenceRejectsInvalidRequests(t *testing.T) {
 	}
 	if code, _, _ := f.call(http.MethodPost, "/engine/download", f.config("unlisted", "")); code != http.StatusBadRequest {
 		t.Errorf("unlisted model = %d, want 400", code)
+	}
+}
+
+func TestInferenceUpdatePullsAndBuilds(t *testing.T) {
+	skipWindowsShellHelper(t)
+	root := t.TempDir()
+	origin, clone := filepath.Join(root, "origin"), filepath.Join(root, "clone")
+	run := func(dir string, args ...string) {
+		t.Helper()
+		cmd := exec.Command("git", append([]string{"-c", "user.name=t", "-c", "user.email=t@example.test", "-c", "commit.gpgsign=false"}, args...)...)
+		cmd.Dir = dir
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v: %s", args, err, out)
+		}
+	}
+	run(root, "init", "-q", "-b", "main", origin)
+	for name, content := range map[string]string{"ds4_server.c": "x", "download_model.sh": inferenceScript, "Makefile": "all:\n\ttouch ds4-server\nclean:\n\trm -f ds4-server\n"} {
+		if err := os.WriteFile(filepath.Join(origin, name), []byte(content), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	run(origin, "add", ".")
+	run(origin, "commit", "-q", "-m", "init")
+	run(root, "clone", "-q", origin, clone)
+	st, project := testProject(t, app.Project{Name: "engine", Path: clone, Strategy: "make", Command: "make"})
+	server := New(st, nil)
+	mux := http.NewServeMux()
+	server.routes(mux)
+	post := func(name, body string) *httptest.ResponseRecorder {
+		response := httptest.NewRecorder()
+		mux.ServeHTTP(response, httptest.NewRequest("POST", "/api/inference/engines/"+name+"/update", strings.NewReader(body)))
+		return response
+	}
+	if response := post(project.Name, `{}`); response.Code != http.StatusOK || !strings.Contains(response.Body.String(), `"rebuilt":true`) {
+		t.Fatalf("update: %d %s", response.Code, response.Body.String())
+	}
+	if _, err := os.Stat(filepath.Join(clone, "ds4-server")); err != nil {
+		t.Fatalf("server not built: %v", err)
+	}
+	if response := post(project.Name, `{"branch":"missing"}`); response.Code != http.StatusBadGateway {
+		t.Fatalf("missing branch: %d %s", response.Code, response.Body.String())
+	}
+	if response := post("unknown", `{}`); response.Code != http.StatusNotFound {
+		t.Fatalf("unknown project: %d", response.Code)
 	}
 }

@@ -158,6 +158,15 @@ function EnginePanel({ engine, memoryBytes, reload }: { engine: InferenceEngine;
     if (saved) setEdited(null)
   }
 
+  async function updateEngine() {
+    const branch = window.prompt('Branch to update to (leave empty to keep the current one)', engine.branch ?? 'main')
+    if (branch === null) return
+    await act(async () => {
+      const result = await apiSend<{ message: string }>(`${url}/update`, 'POST', { branch: branch.trim() })
+      return `${result.message}${active ? ' Restart the engine to use it.' : ''}`
+    }, 'Unable to update ds4')
+  }
+
   async function checkFolder() {
     // The daemon only reads folders that were saved, so checking one saves the form.
     const checked = await act(async () => { await send('PUT'); return '' }, 'Unable to read the models folder')
@@ -169,12 +178,12 @@ function EnginePanel({ engine, memoryBytes, reload }: { engine: InferenceEngine;
       <header className="inferenceHeader">
         <div>
           <h2 id={id}>{engine.name}</h2>
-          <p>{engine.path}</p>
+          <p>{engine.path}{engine.branch && ` · ${engine.branch}`}</p>
         </div>
         <span className="inferenceState"><StatusLamp state={lamp(engine.status)} />{engine.status}</span>
       </header>
       {engine.error && <p className="fieldWarning" role="alert">{engine.error}</p>}
-      {!engine.built && <p className="fieldWarning">ds4-server is not built yet. Run <code>make</code> in the folder above before starting.</p>}
+      {!engine.built && <p className="fieldWarning">ds4-server is not built yet. Select Build ds4 or run <code>make</code> in the folder above.</p>}
       {engine.status === 'running' && <p>API: <code>http://{HOST}:{engine.port}/v1</code></p>}
       {engine.status === 'starting' && <p>Waiting for the health check. Large models can take several minutes. Logs are in <a href="#/localhost-ing">localhost-ing</a>.</p>}
       {engine.status === 'crashed' && <p className="fieldWarning">The engine stopped unexpectedly. Its logs are in <a href="#/localhost-ing">localhost-ing</a>.</p>}
@@ -240,6 +249,7 @@ function EnginePanel({ engine, memoryBytes, reload }: { engine: InferenceEngine;
               <button type="submit" value="save" disabled={busy || downloading || folderChanged || !model}>Save</button>
             </>
           )}
+          <button type="button" disabled={busy || downloading} title="Pull the latest ds4 from origin and rebuild it" onClick={() => void updateEngine()}>{busy ? 'Working...' : engine.built ? 'Update ds4' : 'Build ds4'}</button>
           {active && <button type="button" disabled={busy} onClick={() => void act(async () => { await apiSend(`/api/projects/${engine.projectId}/stop`, 'POST'); return `Stopped ${engine.name}.` }, 'Unable to stop the engine')}>Stop</button>}
         </div>
       </form>

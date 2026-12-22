@@ -160,7 +160,7 @@ also used by Porto's managed Kubernetes nodes. A Lima default-image update
 therefore cannot silently change the Windows engine's guest OS. Existing
 engines retain their disks and guest OS; an app upgrade does not recreate them.
 
-Windows packages bundle Lima `v2.3.0+porto.1`: the stable 2.3.0 source, which
+Windows packages bundle Lima `v2.3.1+porto.1`: the stable 2.3.1 source, which
 includes [upstream's Windows PID fix](https://github.com/lima-vm/lima/commit/28285d6e58dc38a75b912c76f5b5f0cad534d435),
 plus consoleless shutdown fixes. Graceful QEMU stops request ACPI
 powerdown through that instance's existing QMP socket and retain Lima's
@@ -199,7 +199,7 @@ not invalidate the running engine's saved mount configuration. This exception
 is confined to WSL UNC paths; permissions, ordinary UNC failures and actual
 filesystem I/O errors remain visible.
 
-New engines use nerdctl 2.4.2 from Lima 2.3.0. nerdctl 2.4 fixes an upstream `save`
+New engines use nerdctl 2.4.3 from Lima 2.3.1. nerdctl 2.4 fixes an upstream `save`
 race that could return a truncated archive under load. Existing engines retain
 their installed guest tools; upgrading Porto does not replace their disks.
 Porto validates saved archive structure before returning success. If an older

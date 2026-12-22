@@ -6,14 +6,17 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"log"
 	"net/http"
 	"os"
 	"path/filepath"
 	"runtime"
+	"time"
 
 	"github.com/porto-containers/porto/internal/app"
 	"github.com/porto-containers/porto/internal/datafiles"
+	"github.com/porto-containers/porto/internal/gitutil"
 	"github.com/porto-containers/porto/internal/inference"
 	"github.com/porto-containers/porto/internal/ports"
 	"github.com/porto-containers/porto/internal/runconfig"
@@ -34,6 +37,7 @@ type inferenceEngine struct {
 	PinnedPort    int                    `json:"pinnedPort"`
 	RunCommand    string                 `json:"runCommand"`
 	Built         bool                   `json:"built"`
+	Branch        string                 `json:"branch,omitempty"`
 	Saved         bool                   `json:"saved"`
 	FreeBytes     uint64                 `json:"freeBytes"`
 	Config        inference.Config       `json:"config"`
@@ -53,6 +57,7 @@ func (s *Server) inferenceRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("PUT /api/inference/engines/{name}", s.guardProjectOperation(s.saveInferenceEngine))
 	mux.HandleFunc("POST /api/inference/engines/{name}/download", s.guardProjectOperation(s.startInferenceDownload))
 	mux.HandleFunc("DELETE /api/inference/engines/{name}/download", s.cancelInferenceDownload)
+	mux.HandleFunc("POST /api/inference/engines/{name}/update", s.guardProjectOperation(s.updateInferenceEngine))
 }
 
 func (s *Server) listInferenceEngines(w http.ResponseWriter, r *http.Request) {
@@ -85,6 +90,7 @@ func (s *Server) inferenceEngine(ctx context.Context, project app.Project) (infe
 	if info, err := os.Stat(filepath.Join(project.Path, "ds4-server")); err == nil && info.Mode().IsRegular() {
 		engine.Built = true
 	}
+	engine.Branch = gitutil.Branch(project.Path)
 	saved, err := s.store.InferenceConfig(ctx, project.ID)
 	if err != nil {
 		return engine, err
@@ -301,4 +307,53 @@ func (s *Server) checkInferencePort(ctx context.Context, project app.Project) er
 		return err
 	}
 	return fmt.Errorf("port %d is already in use, possibly by a model server started outside Porto; stop it or choose another port on the Inference page", project.PinnedPort)
+}
+
+// inferenceUpdateTimeout bounds a pull and a from-scratch build of ds4.
+const inferenceUpdateTimeout = 30 * time.Minute
+
+// updateInferenceEngine pulls and builds the checkout like `ds4-server.sh update`.
+// A running server is left alone; it uses the new build after its next restart.
+func (s *Server) updateInferenceEngine(w http.ResponseWriter, r *http.Request) {
+	var request struct {
+		Branch string `json:"branch"`
+	}
+	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4*1024))
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(&request); err != nil && !errors.Is(err, io.EOF) {
+		http.Error(w, "invalid update request: "+err.Error(), http.StatusBadRequest)
+		return
+	}
+	project, err := s.store.GetProject(r.Context(), r.PathValue("name"))
+	if errors.Is(err, sql.ErrNoRows) {
+		http.Error(w, "project not found", http.StatusNotFound)
+		return
+	}
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	if runtime.GOOS == "windows" || !inference.IsEngine(project.Path) {
+		http.Error(w, "project is not a ds4 checkout", http.StatusBadRequest)
+		return
+	}
+	if s.inference.view(project.ID) != nil && s.inference.view(project.ID).Status == downloadRunning {
+		http.Error(w, "a model download is running; wait for it or cancel it first", http.StatusConflict)
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), inferenceUpdateTimeout)
+	defer cancel()
+	result, err := inference.Update(ctx, project.Path, request.Branch)
+	message := result.String()
+	if err != nil {
+		message = "ds4 update failed: " + err.Error()
+	}
+	if logErr := s.store.AddLog(context.Background(), project.ID, "system", message); logErr != nil {
+		log.Printf("store update log for %s: %v", project.Name, logErr)
+	}
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadGateway)
+		return
+	}
+	writeJSON(w, map[string]any{"result": result, "message": message})
 }
