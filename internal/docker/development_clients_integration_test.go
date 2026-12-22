@@ -162,7 +162,7 @@ func TestDockerDevelopmentClientsIntegration(t *testing.T) {
 	readClientProgress(t, build.Body)
 	runBudget := time.Minute
 	if softwareEmulation {
-		runBudget = 5 * time.Minute
+		runBudget = 10 * time.Minute
 	}
 	runContext, runCancel := context.WithTimeout(ctx, runBudget)
 	runOutput, runErr := dockerCommand(runContext, "run", "--rm", "--network", "none", "--label", "porto.test.suite="+suite,

@@ -25,7 +25,7 @@ jobs:
     strategy:
       fail-fast: true
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        os: [ubuntu-latest, windows-latest]
         go: [stable]
         include:
           # Guard the exact minimum Go version declared in go.mod.
@@ -62,10 +62,6 @@ jobs:
 
       - name: Build
         run: go build ./cmd/porto
-
-      - name: Test
-        if: runner.os == 'macOS'
-        run: go test ./... -count=1 -failfast
 
       # A job's first docker and npm launches read cold binaries and module trees;
       # under the parallel suite's compile and link I/O they have stalled with no
@@ -400,8 +396,6 @@ jobs:
             backend: local
           - os: ubuntu-latest
             backend: lima
-          - os: macos-latest
-            backend: lima
           - os: windows-latest
             backend: lima
     steps:
@@ -431,9 +425,12 @@ jobs:
         if: runner.os == 'Windows'
         shell: bash
         run: npm --prefix ui/electron ci
-      - name: Install QEMU for software-emulated macOS CI
-        if: runner.os == 'macOS'
-        run: brew install qemu
+      # WSL otherwise claims half of the runner's memory next to the QEMU engine,
+      # and hosted runners have been lost mid-run for lack of resources.
+      - name: Bound WSL memory on the shared Windows runner
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: Set-Content -Path (Join-Path $env:USERPROFILE '.wslconfig') -Value "[wsl2]`nmemory=3GB`nprocessors=2"
       - name: Prepare native Linux Lima networking acceptance
         if: runner.os == 'Linux' && matrix.backend == 'lima'
         run: |
@@ -505,40 +502,89 @@ jobs:
           backend: ${{ matrix.runtime.backend }}
           phase: ${{ matrix.phase }}
 
-  native-files:
-    name: Native filesystem (${{ matrix.os }})
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 20
-    strategy:
-      fail-fast: true
-      matrix:
-        os: [macos-latest, windows-2025]
+  # Hosted macOS runners are scarce. Everything except the installer, which is as
+  # long as all of these steps together, shares one runner.
+  macos:
+    name: macOS (Go, native filesystem, development clients)
+    runs-on: macos-latest
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
+
       - name: Require ARM64 for the rolling macOS image
-        if: matrix.os == 'macos-latest'
-        shell: bash
         run: |
           if [ "$RUNNER_ARCH" != ARM64 ]; then
-            echo "::error::This native filesystem row requires macOS ARM64, got $RUNNER_ARCH."
+            echo "::error::macOS acceptance requires ARM64, got $RUNNER_ARCH."
             exit 1
           fi
+
       - uses: ./.github/actions/setup-go
         with:
-          cache-scope: native-files
+          cache-scope: macos
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: '26'
+          check-latest: true
+          cache: npm
+          cache-dependency-path: scripts/docker-clients/package-lock.json
+
+      - name: Vet
+        run: go vet ./...
+
+      - name: Check crypto dependency policy
+        run: node scripts/check-go-crypto.cjs
+
+      - name: Build
+        run: go build ./cmd/porto
+
+      - name: Test
+        run: go test ./... -count=1 -failfast
+
+      # Later groups still run after an earlier one fails, so one runner reports
+      # every macOS problem at once.
       - name: Exercise actual macOS native mounts without a VM
-        if: runner.os == 'macOS'
+        if: ${{ !cancelled() }}
         env:
           PORTO_TEST_WEBDAV_NATIVE: '1'
         run: go test ./internal/nativefiles -run '^TestMacOSNativeWebDAV' -count=1 -failfast -timeout=5m -v
+
+      - uses: ./.github/actions/cache-desktop
+        if: ${{ !cancelled() }}
+        with:
+          target: development-lima
+
+      - name: Install and audit development clients
+        if: ${{ !cancelled() }}
+        run: |
+          npm --prefix scripts/docker-clients ci
+          npm --prefix scripts/docker-clients audit
+
+      - name: Install QEMU for software-emulated macOS CI
+        if: ${{ !cancelled() }}
+        run: brew install qemu
+
+      - name: Run real development workflows against Porto
+        if: ${{ !cancelled() }}
+        run: bash scripts/test-docker-clients.sh lima
+
+  native-files:
+    name: Native filesystem (windows-2025)
+    runs-on: windows-2025
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-go
+        with:
+          cache-scope: native-files
       - name: Install the explicitly selected Windows native filesystem driver
-        if: runner.os == 'Windows'
         shell: pwsh
         run: ./scripts/install-winfsp-ci.ps1
       - name: Exercise actual Windows native mounts without a VM
-        if: runner.os == 'Windows'
         shell: pwsh
         env:
           CGO_ENABLED: '0'
