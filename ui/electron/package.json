@@ -45,12 +45,13 @@
     }
   },
   "devDependencies": {
+    "7zip-bin-full": "^26.6.0",
     "@electron/osx-sign": "^2.7.2",
     "@electron/packager": "^20.3.1",
-    "7zip-bin-full": "^26.6.0",
     "electron": "^45.7.0",
     "electron-builder": "^26.18.0",
     "pe-library": "^2.0.3",
+    "plist-esm": "npm:plist@^5.2.2",
     "undici": "^7.30.5"
   },
   "overrides": {
@@ -64,7 +65,8 @@
     "tar": "^8.1.5",
     "ejs": {
       "jake": "^13.0.3"
-    }
+    },
+    "plist": "file:./vendor/plist-compat"
   },
   "allowScripts": {
     "electron-winstaller": false

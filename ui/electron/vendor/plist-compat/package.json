@@ -1,0 +1,11 @@
+{
+  "name": "plist",
+  "version": "5.2.2",
+  "private": true,
+  "description": "Porto shim: patched plist 5 (GHSA-rwwr-mcmf-whxp) with the default export and require() support that Electron packaging tools still expect from plist 3.",
+  "exports": {
+    "import": "./index.mjs",
+    "require": "./index.cjs"
+  },
+  "main": "./index.cjs"
+}
