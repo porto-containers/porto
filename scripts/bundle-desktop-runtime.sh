@@ -14,7 +14,7 @@ script_directory="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
 kubectl_version="${KUBECTL_VERSION:-v1.36.1}"
 kind_version="${KIND_VERSION:-v0.33.0}"
 k9s_version="${K9S_VERSION:-v0.50.18}"
-lima_version="${LIMA_VERSION:-v2.3.0}"
+lima_version="${LIMA_VERSION:-v2.3.1}"
 docker_version="29.7.2"
 docker_git_commit="a7dcaa6fdb6ed04aacbfdc76357fdae01605609e"
 docker_source_checksum="225b7ab2a15f5230b482df8461069cd4bce38891266fb9898d4188d0a3cbf54a"
@@ -298,9 +298,9 @@ fi
 lima_runtime_version="$lima_version"
 lima_source_checksum=""
 case "$lima_version" in
-  v2.3.0)
-    lima_source_checksum="436ace830cb3e8fa512e0157a220bd8d6f826aef789c3f26d2984f0ea1e3c2ea"
-    lima_windows_version="v2.3.0+porto.1"
+  v2.3.1)
+    lima_source_checksum="5749c82356f6e6daedd1490b56ec74351df724789ba81c80eaee5b2e0e96bb99"
+    lima_windows_version="v2.3.1+porto.1"
     ;;
 esac
 if [ "$goos" = "windows" ] && [ -n "$lima_source_checksum" ]; then

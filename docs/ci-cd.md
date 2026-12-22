@@ -225,7 +225,7 @@ the guest-agent service state, journal and available virtio ports.
 The reported Lima save/load flake also came from its older nerdctl 2.3.5:
 `save` could exit before its asynchronous export writer finished, returning an
 empty or truncated archive. The preceding passing run used the same version.
-Lima 2.3.0 supplies checksum-pinned nerdctl 2.4.2, which keeps the
+Lima 2.3.1 supplies checksum-pinned nerdctl 2.4.3, which keeps the
 [upstream save fix](https://github.com/containerd/nerdctl/commit/80d3ab8a4dac11f4c87f0ea09d07492807c458a8).
 Saved archives are checked through the end before Porto serves them, so a
 failed export cannot masquerade as a successful backup.
@@ -1306,7 +1306,7 @@ Dive `v0.13.1` is checksum-pinned for every supported desktop architecture.
 Its MIT license and version metadata ship beside the other runtime tools, and
 native packaging smoke tests execute `dive --version`.
 
-For Windows Lima 2.3.0, the bundler checksum-verifies the stable source archive,
+For Windows Lima 2.3.1, the bundler checksum-verifies the stable source archive,
 applies `scripts/patches/lima-2.3.0-windows-stop.patch`,
 `scripts/patches/lima-2.2.0-windows-graceful-stop.patch`,
 `scripts/patches/lima-2.2.0-windows-arm64-cpu.patch`,
@@ -1314,8 +1314,11 @@ applies `scripts/patches/lima-2.3.0-windows-stop.patch`,
 `scripts/patches/lima-2.3.0-logind-opening.patch`,
 `scripts/patches/lima-2.2.1-guestagent-probe.patch` and
 `scripts/patches/lima-2.3.0-windows-quiet-path.patch`, and rebuilds only
-`limactl.exe` as `v2.3.0+porto.1`. Each file name records the Lima version the
-patch was last rebased on. Lima 2.3.0 already contains the earlier PID backport
+`limactl.exe` as `v2.3.1+porto.1`. Each file name records the Lima version the
+patch was last rebased on; all of them apply to 2.3.1 unchanged. Lima 2.3.1
+waits for complete lines when tailing the host-agent event log
+([lima-vm/lima#5742](https://github.com/lima-vm/lima/pull/5742)), so `limactl start`
+no longer fails on a half-written event. Lima 2.3.0 already contains the earlier PID backport
 and native Windows OpenSSH version parsing, so those patches were removed. The
 quiet-path patch logs Lima 2.3's QEMU/MSYS2 `PATH` update at Debug level: at
 Info it went to stderr on every call, including container output relayed
