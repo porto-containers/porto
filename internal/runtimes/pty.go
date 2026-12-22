@@ -9,6 +9,7 @@ import (
 	"os/exec"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/charmbracelet/x/xpty"
 	"github.com/porto-containers/porto/internal/process"
@@ -16,12 +17,17 @@ import (
 
 const MaxPTYDimension = 32767
 
+// A background process can keep the terminal open after the command exits.
+const ptyDrainTimeout = 2 * time.Second
+
 type PTY struct {
 	xpty.Pty
 	ctx     context.Context
 	command *exec.Cmd
 	wait    sync.Once
 	waitErr error
+	ended   chan struct{}
+	end     sync.Once
 }
 
 func ValidatePTYSize(size [2]uint) error {
@@ -49,12 +55,38 @@ func StartPTY(ctx context.Context, command *exec.Cmd, width, height int) (*PTY, 
 		_ = terminal.Close()
 		return nil, err
 	}
-	return &PTY{Pty: terminal, ctx: ctx, command: command}, nil
+	return &PTY{Pty: terminal, ctx: ctx, command: command, ended: make(chan struct{})}, nil
 }
 
 func (p *PTY) Wait() error {
 	p.wait.Do(func() { p.waitErr = xpty.WaitProcess(p.ctx, p.command) })
 	return p.waitErr
+}
+
+func (p *PTY) Read(data []byte) (int, error) {
+	read, err := p.Pty.Read(data)
+	if err != nil {
+		p.end.Do(func() { close(p.ended) })
+		if ptyOutputEnded(err) {
+			err = io.EOF
+		}
+	}
+	return read, err
+}
+
+// CloseAfterExit closes the terminal of an exited command without losing output
+// its reader has not consumed yet: closing a Unix PTY discards unread output.
+func (p *PTY) CloseAfterExit() {
+	if endPTYOutput(p.Pty) {
+		timer := time.NewTimer(ptyDrainTimeout)
+		defer timer.Stop()
+		select {
+		case <-p.ended:
+		case <-p.ctx.Done():
+		case <-timer.C:
+		}
+	}
+	_ = p.Close()
 }
 
 type PTYRunner interface {
@@ -106,7 +138,7 @@ func (ExecRunner) StartPTY(ctx context.Context, command Command, size [2]uint) (
 		if lifetime.Err() != nil {
 			p.waitErr = errors.Join(lifetime.Err(), p.waitErr)
 		}
-		_ = terminal.Close()
+		terminal.CloseAfterExit()
 		<-p.readDone
 		close(p.done)
 		cancel()

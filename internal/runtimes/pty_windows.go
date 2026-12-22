@@ -35,3 +35,8 @@ func startPTYCommand(terminal xpty.Pty, command *exec.Cmd) error {
 	}
 	return nil
 }
+
+// ConPTY only ends its output when closed, and drains it while closing.
+func endPTYOutput(xpty.Pty) bool { return false }
+
+func ptyOutputEnded(error) bool { return false }

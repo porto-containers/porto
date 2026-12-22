@@ -122,7 +122,7 @@ func TestHostPTYPreservesOutputResizeAndExitCode(t *testing.T) {
 	if !errors.As(err, &exit) || exit.ExitCode() != 7 {
 		t.Fatalf("PTY exit = %v, want exit 7", err)
 	}
-	_ = terminal.Close()
+	terminal.CloseAfterExit()
 	select {
 	case text := <-output:
 		if !strings.Contains(text, "synthetic PTY output") {

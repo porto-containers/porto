@@ -276,7 +276,7 @@ func bridgePTYTerminal(
 	var sessionErr error
 	select {
 	case processErr := <-processDone:
-		_ = terminal.Close()
+		terminal.CloseAfterExit()
 		sessionErr = errors.Join(processErr, <-outputDone)
 	case outputErr := <-outputDone:
 		if outputErr != nil {

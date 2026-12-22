@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -21,6 +22,9 @@ func TestRuntimePTYChild(t *testing.T) {
 		return
 	}
 	fmt.Println("runtime-pty-ready")
+	if mode == "final" {
+		os.Exit(0)
+	}
 	if mode == "quiet" {
 		for {
 			time.Sleep(time.Second)
@@ -118,6 +122,34 @@ func TestPTYProcessPreservesResizeOutputAndExit(t *testing.T) {
 	}
 	if process.(*ptyProcess).command.ProcessState == nil {
 		t.Fatal("PTY child was not reaped")
+	}
+}
+
+func TestPTYCloseAfterExitKeepsOutputForALateReader(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("closing a ConPTY already drains its output")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	command := exec.CommandContext(ctx, os.Args[0], "-test.run=^TestRuntimePTYChild$")
+	command.Env = append(os.Environ(), "PORTO_TEST_RUNTIME_PTY_CHILD=final")
+	terminal, err := StartPTY(ctx, command, 120, 32)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer terminal.Close()
+	output := make(chan string, 1)
+	go func() {
+		_ = terminal.Wait()
+		// Give an unfixed close time to win against the reader.
+		time.Sleep(100 * time.Millisecond)
+		data, _ := io.ReadAll(terminal)
+		output <- string(data)
+	}()
+	_ = terminal.Wait()
+	terminal.CloseAfterExit()
+	if text := <-output; !strings.Contains(text, "runtime-pty-ready") {
+		t.Fatalf("PTY output = %q, want the text printed before exit", text)
 	}
 }
 
