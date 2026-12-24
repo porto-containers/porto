@@ -26,8 +26,8 @@ const (
 	minimumVersion       = "0.1.0"
 	maximumArchiveBytes  = 64 << 20
 	maximumBinaryBytes   = 128 << 20
-	releaseURL           = "https://github.com/mbianchidev/sql-not-so-lite/releases/download/v" + Version + "/"
-	manualInstallMessage = "install it from https://github.com/mbianchidev/sql-not-so-lite"
+	releaseURL           = "https://github.com/synctune-open/sql-not-so-lite/releases/download/v" + Version + "/"
+	manualInstallMessage = "install it from https://github.com/synctune-open/sql-not-so-lite"
 )
 
 var releaseDigests = map[string]string{

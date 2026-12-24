@@ -548,7 +548,7 @@ export function SettingsPage({
           <h2 id="sqlite-integration-title">Discover project SQLite databases.</h2>
           <p>
             Porto uses your existing{' '}
-            <a className="integrationRepoLink" href="https://github.com/mbianchidev/sql-not-so-lite" target="_blank" rel="noreferrer">
+            <a className="integrationRepoLink" href="https://github.com/synctune-open/sql-not-so-lite" target="_blank" rel="noreferrer">
               sql-not-so-lite
             </a>{' '}
             daemon or binary when it finds one. Otherwise it downloads a pinned release and runs it privately, only when a project or you need a SQLite database.
