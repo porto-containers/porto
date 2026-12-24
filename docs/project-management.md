@@ -187,6 +187,13 @@ choice for the next model that supports it. DeepSeek needs a separate DSpark fil
 instead: download it with ds4's script and set `--dspark --mtp-model FILE` in
 **Extra arguments**.
 
+To change the launch command itself, save the form, then select **Edit command**.
+Editing may stop ds4 from working: Porto runs your command as written, so keep
+`--host 127.0.0.1` and `--port $PORT`. The edited command is saved for that model
+only and replaces the context size, extra arguments, image input, SSD streaming and
+MTP options, which stay locked until you select **Reset to default**. The port and
+health check still apply.
+
 The server listens on `127.0.0.1`. The health check is either a response from
 `/v1/models` or a short answer from the model.
 

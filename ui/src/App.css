@@ -830,7 +830,8 @@
   gap: 9px;
 }
 
-.projectRunConfig textarea {
+.projectRunConfig textarea,
+.inferenceEngine textarea {
   resize: vertical;
   border: 1px solid var(--line-strong);
   border-radius: var(--radius-md);

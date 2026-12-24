@@ -22,6 +22,7 @@ const (
 	// project is killed after a few seconds.
 	StopCommand = "kill -s TERM -- -$PORTO_PID"
 
+	presetID   = "ds4"
 	answerPath = "/v1/chat/completions"
 	// The answer itself is not checked, so a few tokens prove that the model generates.
 	answerBody = `{"messages":[{"role":"user","content":"Reply with OK."}],"max_tokens":16}`
@@ -37,6 +38,8 @@ type Config struct {
 	ContextTokens int    `json:"contextTokens"`
 	Readiness     string `json:"readiness"`
 	Arguments     string `json:"arguments"`
+	// Commands holds launch commands edited by hand, by model ID. They replace the generated command.
+	Commands map[string]string `json:"commands,omitempty"`
 }
 
 func (c Config) Validate() error {
@@ -51,6 +54,14 @@ func (c Config) Validate() error {
 	}
 	if strings.ContainsFunc(c.Arguments, unicode.IsControl) {
 		return errors.New("extra arguments must be a single line")
+	}
+	for model, command := range c.Commands {
+		if model == "" || strings.TrimSpace(command) == "" {
+			return errors.New("an edited command needs a model and must not be empty; reset it to use the default")
+		}
+		if err := runconfig.ValidateCommand("run", command); err != nil {
+			return err
+		}
 	}
 	return nil
 }
@@ -184,6 +195,23 @@ func Selection(models []Model, config Config) ([]Model, error) {
 
 // RunRequest turns a configuration into the launch command and readiness check.
 func RunRequest(config Config, selected []Model) (runconfig.Request, error) {
+	request, err := launchRequest(config, selected)
+	if err == nil && config.Readiness == ReadyAnswer {
+		path, body := answerPath, answerBody
+		request.ReadinessPath, request.ReadinessBody = &path, &body
+	}
+	return request, err
+}
+
+func launchRequest(config Config, selected []Model) (runconfig.Request, error) {
+	if command, ok := config.Commands[selected[0].ID]; ok {
+		preset, err := runconfig.FindPreset(presetID)
+		if err != nil {
+			return runconfig.Request{}, err
+		}
+		path, body := preset.ReadinessPath, ""
+		return runconfig.Request{Command: &command, ReadinessPath: &path, ReadinessBody: &body}, nil
+	}
 	arguments := []string{}
 	if len(selected) > 1 {
 		encoder, err := runconfig.ShellQuote(filepath.Join(config.ModelsDir, selected[1].File))
@@ -205,12 +233,7 @@ func RunRequest(config Config, selected []Model) (runconfig.Request, error) {
 	if extra := strings.TrimSpace(config.Arguments); extra != "" {
 		arguments = append(arguments, extra)
 	}
-	request := runconfig.Request{Preset: "ds4", Model: filepath.Join(config.ModelsDir, selected[0].File), Arguments: strings.Join(arguments, " ")}
-	if config.Readiness == ReadyAnswer {
-		path, body := answerPath, answerBody
-		request.ReadinessPath, request.ReadinessBody = &path, &body
-	}
-	return request, nil
+	return runconfig.Request{Preset: presetID, Model: filepath.Join(config.ModelsDir, selected[0].File), Arguments: strings.Join(arguments, " ")}, nil
 }
 
 func ParseConfig(value string) (Config, error) {

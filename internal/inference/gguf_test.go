@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/binary"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -64,6 +65,27 @@ func TestReadLibraryDetectsEmbeddedMTP(t *testing.T) {
 	write(t, dir, "trunk.gguf", ggufModel("longer-demo", 1))
 	if got := embeddedMTP(filepath.Join(dir, "trunk.gguf")); got == nil || !*got {
 		t.Error("a replaced model kept its old result")
+	}
+}
+
+func TestRunRequestUsesTheEditedCommandOfTheModel(t *testing.T) {
+	config := Config{ModelsDir: t.TempDir(), MTP: true, Readiness: ReadyServer, Commands: map[string]string{"a": "exec ./ds4-server --port $PORT"}}
+	request, err := RunRequest(config, []Model{{ID: "a", File: "a.gguf"}})
+	if err != nil || request.Preset != "" || request.Command == nil || *request.Command != config.Commands["a"] || *request.ReadinessPath != "/v1/models" || *request.ReadinessBody != "" {
+		t.Fatalf("edited = %+v, %v", request, err)
+	}
+	config.Readiness = ReadyAnswer
+	if request, err = RunRequest(config, []Model{{ID: "a", File: "a.gguf"}}); err != nil || *request.ReadinessPath != answerPath {
+		t.Fatalf("answer = %+v, %v", request, err)
+	}
+	if request, err = RunRequest(config, []Model{{ID: "b", File: "b.gguf"}}); err != nil || request.Command != nil || request.Arguments != "--mtp" {
+		t.Fatalf("other model = %+v, %v", request, err)
+	}
+	for _, commands := range []map[string]string{{"a": " "}, {"": "x"}, {"a": "x\ny"}, {"a": strings.Repeat("x", 8193)}} {
+		config.Commands = commands
+		if config.Validate() == nil {
+			t.Errorf("accepted %.40v", commands)
+		}
 	}
 }
 

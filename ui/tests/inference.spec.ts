@@ -33,6 +33,7 @@ async function mock(page: Page, inventory: InferenceInventory) {
           const { port, ...config } = body
           engine.config = config
           engine.pinnedPort = port
+          if (engine.runCommand) engine.runCommand = config.commands?.[config.model] ?? 'exec ./ds4-server --port $PORT'
           if (url.pathname.endsWith('/download')) engine.download = { status: 'running', targets: [config.model], current: config.model, message: 'model: 42%', percent: 42, startedAt: '2026-01-01T00:00:00Z' }
         }
       }
@@ -96,6 +97,27 @@ test('offers speculative decoding only to models that support it', async ({ page
   await panel.getByRole('button', { name: 'Save', exact: true }).click()
   await expect.poll(() => calls.length).toBe(1)
   expect(calls[0]).toMatchObject({ method: 'PUT', body: { model: 'small-q2', mtp: true } })
+})
+
+test('edits the launch command after a warning and resets it', async ({ page }) => {
+  const calls = await mock(page, { supported: true, memoryBytes: 64 * GIB, engines: [{ ...demoEngine(), saved: true, runCommand: 'exec ./ds4-server --port $PORT' }] })
+  const panel = page.getByRole('region', { name: 'demo-engine' })
+  await expect(panel.getByRole('button', { name: 'Reset to default' })).toHaveCount(0)
+  await panel.getByRole('button', { name: 'Edit command' }).click()
+  await expect(panel.getByRole('alert')).toContainText('may stop ds4 from working')
+  const editor = panel.getByLabel('Edited command for small-q2')
+  await expect(editor).toHaveValue('exec ./ds4-server --port $PORT')
+  await expect(panel.getByRole('button', { name: 'Save command' })).toBeDisabled()
+  await editor.fill('exec ./ds4-server\n  --port $PORT --demo')
+  await panel.getByRole('button', { name: 'Save command' }).click()
+  await expect(panel.locator('.commandStrip code')).toHaveText('exec ./ds4-server --port $PORT --demo')
+  await expect(panel).toContainText('edited by hand')
+  await expect(panel.getByLabel('SSD streaming')).toBeDisabled()
+  expect(calls[0]).toMatchObject({ method: 'PUT', body: { model: 'small-q2', commands: { 'small-q2': 'exec ./ds4-server --port $PORT --demo' } } })
+  await panel.getByRole('button', { name: 'Reset to default' }).click()
+  await expect(panel.locator('.commandStrip code')).toHaveText('exec ./ds4-server --port $PORT')
+  await expect(panel.getByLabel('SSD streaming')).toBeEnabled()
+  expect(calls[1]).toMatchObject({ method: 'PUT', body: { commands: {} } })
 })
 
 test('checks another models folder before choosing a model', async ({ page }) => {

@@ -61,6 +61,7 @@ export type InferenceConfig = {
   contextTokens: number
   readiness: 'server' | 'answer'
   arguments: string
+  commands?: Record<string, string>
 }
 
 export type InferenceModel = {

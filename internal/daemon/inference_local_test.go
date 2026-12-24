@@ -148,6 +148,36 @@ func TestLocalInferenceSwapsModels(t *testing.T) {
 	f.local(http.MethodPut, "/model", `{"projectId":1,"model":"demo-slow"}`, http.StatusOK)
 }
 
+func TestEditedCommandsFollowTheirModelUntilReset(t *testing.T) {
+	f := newLocalFixture(t)
+	custom := `exec ./ds4-server -m custom --port $PORT`
+	command := func() string {
+		t.Helper()
+		project, err := f.server.store.GetProjectByID(context.Background(), f.project.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return project.RunCommand
+	}
+	if code, engine, body := f.call(http.MethodPut, "/engine", f.config("demo-q2", `,"commands":{"demo-q2":"`+custom+`"}`)); code != http.StatusOK || engine.RunCommand != custom {
+		t.Fatalf("save = %d %s", code, body)
+	}
+	f.local(http.MethodPost, "/start", "", http.StatusOK)
+	f.swap("demo-slow")
+	f.waitFor("the other model", func(l localInference) bool { return l.Swap == nil && l.Model == "demo-slow" })
+	if got := command(); !strings.Contains(got, "slow.gguf") {
+		t.Fatalf("command for the other model = %s", got)
+	}
+	f.swap("demo-q2")
+	f.waitFor("the edited model", func(l localInference) bool { return l.Swap == nil && l.Model == "demo-q2" })
+	if got := command(); got != custom {
+		t.Fatalf("edited command was lost: %s", got)
+	}
+	if code, engine, body := f.call(http.MethodPut, "/engine", f.config("demo-q2", "")); code != http.StatusOK || !strings.Contains(engine.RunCommand, "demo.gguf") {
+		t.Fatalf("reset = %d %s", code, body)
+	}
+}
+
 func TestLocalInferenceSwapWaitsForRequests(t *testing.T) {
 	f := newLocalFixture(t)
 	f.waitWhenIdle()
