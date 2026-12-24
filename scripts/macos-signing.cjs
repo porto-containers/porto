@@ -11,6 +11,10 @@ const { parseSemver, RELEASE_VERSION_FILE } = require('../ui/electron/desktop-up
 const desktopRequire = createRequire(path.join(__dirname, '..', 'ui', 'electron', 'package.json'))
 const entitlements = path.join(__dirname, '..', 'ui', 'electron', 'assets', 'entitlements.mac.plist')
 
+// Shared CI runners can keep DiskImages busy for much longer than a few seconds.
+const BUSY_RETRIES = 14
+const MAX_BUSY_DELAY = 5000
+
 function command(file, args, run = spawnSync, {
   allowUnsigned = false,
   wait = (milliseconds) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, milliseconds),
@@ -19,11 +23,11 @@ function command(file, args, run = spawnSync, {
   let result
   for (let attempt = 0; ; attempt++) {
     result = run(file, args, { encoding: 'utf8', timeout: Math.max(1, deadline - Date.now()), maxBuffer: 4 * 1024 * 1024 })
-    const delay = 250 * 2 ** attempt
+    const delay = Math.min(250 * 2 ** attempt, MAX_BUSY_DELAY)
     const busy = file === 'hdiutil' && args[0] === 'verify' && !result.error && result.status === 1 &&
       /\bResource temporarily unavailable\b/.test(result.stderr || '')
-    if (!busy || attempt === 4 || Date.now() + delay >= deadline) break
-    console.warn(`DiskImages verification is temporarily busy; retrying the same image in ${delay}ms (${attempt + 1}/4).`)
+    if (!busy || attempt === BUSY_RETRIES || Date.now() + delay >= deadline) break
+    console.warn(`DiskImages verification is temporarily busy; retrying the same image in ${delay}ms (${attempt + 1}/${BUSY_RETRIES}).`)
     wait(delay)
   }
   const unsigned = allowUnsigned && result.status === 1 && /code object is not signed at all/.test(result.stderr || '')

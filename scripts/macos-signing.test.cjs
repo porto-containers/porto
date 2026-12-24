@@ -231,9 +231,9 @@ nodeTest('waits out temporary DiskImages contention but still rejects the actual
 nodeTest('does not retry corrupt images or hide persistent DiskImages unavailability', () => {
   for (const diagnostic of ['image is corrupt', 'hdiutil: verify failed - Resource temporarily unavailable']) {
     let attempts = 0
-    let waits = 0
+    const waits = []
     assert.throws(() => verifyMacOSDmg('/synthetic/image.dmg', 'arm64', '7.8.9', {
-      wait: () => { waits++ },
+      wait: (milliseconds) => { waits.push(milliseconds) },
       run: (file, args) => {
         assert.equal(file, 'hdiutil')
         assert.equal(args[0], 'verify')
@@ -243,10 +243,12 @@ nodeTest('does not retry corrupt images or hide persistent DiskImages unavailabi
     }), (error) => error.message.includes(diagnostic))
     if (diagnostic === 'image is corrupt') {
       assert.equal(attempts, 1)
-      assert.equal(waits, 0)
+      assert.deepEqual(waits, [])
     } else {
-      assert.ok(attempts > 1 && attempts <= 5, 'Native resource retries must remain bounded')
-      assert.equal(waits, attempts - 1)
+      const total = waits.reduce((sum, milliseconds) => sum + milliseconds, 0)
+      assert.ok(total >= 45000 && total <= 60000, `Retries must outlast a busy runner but remain bounded, waited ${total}ms`)
+      assert.ok(Math.max(...waits) <= 5000, 'Retries must notice a free DiskImages service quickly')
+      assert.equal(waits.length, attempts - 1)
     }
   }
 })

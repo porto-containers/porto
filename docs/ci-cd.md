@@ -1118,8 +1118,9 @@ policy, unchanged runtime bytes, metadata-free tar extraction, and rejected
 tampering/version/architecture mismatches without launching Porto or a daemon.
 DiskImages can briefly return `Resource temporarily unavailable` when verifying
 a newly created image. The verifier retries only that explicit resource-busy
-result, at most four times with bounded backoff inside the original two-minute
-command deadline. Each retry is reported. Corrupt-image and code-signature
+result, at most 14 times over about 50 seconds, with delays of up to five seconds
+inside the original two-minute command deadline, because shared CI runners can
+stay busy for longer than a few seconds. Each retry is reported. Corrupt-image and code-signature
 failures are not retried or accepted, and persistent resource unavailability
 still fails. The native tamper test continues to require the actual sealed-app
 signature rejection, not an unrelated image-tool failure.
