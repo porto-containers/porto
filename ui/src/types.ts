@@ -57,6 +57,7 @@ export type InferenceConfig = {
   model: string
   vision: boolean
   ssdStreaming: boolean
+  mtp: boolean
   contextTokens: number
   readiness: 'server' | 'answer'
   arguments: string
@@ -71,6 +72,7 @@ export type InferenceModel = {
   residentBytes: number
   visionId: string
   available: boolean
+  mtp?: boolean
 }
 
 export type InferenceDownload = {

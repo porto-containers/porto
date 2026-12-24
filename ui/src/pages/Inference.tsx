@@ -20,6 +20,12 @@ function lamp(status: string): LampState {
   return status === 'running' || status === 'starting' || status === 'stopped' ? status : 'crashed'
 }
 
+function mtpHint(model?: InferenceModel): string {
+  if (model?.mtp === false) return 'This model has no built-in draft block that ds4 can use.'
+  if (model?.mtp) return 'Drafts tokens ahead with --mtp. The speedup depends on the text, and some prompts get slower.'
+  return 'Adds --mtp for models with a built-in draft block. Porto checks the model once it is on this computer.'
+}
+
 export function Inference() {
   const { data, error, loading, reload } = usePolledResource<InferenceInventory>(
     (signal) => apiGet('/api/inference/engines', signal), 2000, [], 'inference:engines',
@@ -237,6 +243,10 @@ function EnginePanel({ engine, memoryBytes, reload }: { engine: InferenceEngine;
         <label className="toggleRow">
           <span><strong>SSD streaming</strong><small>{model && streamingAdvised(model) ? 'Recommended: this model does not fit comfortably in memory.' : 'Reads model weights from disk when they do not fit in memory.'}</small></span>
           <input type="checkbox" checked={draft.ssdStreaming} disabled={busy} onChange={(event) => change({ ssdStreaming: event.target.checked })} />
+        </label>
+        <label className="toggleRow">
+          <span><strong>Speculative decoding (MTP)</strong><small>{mtpHint(model)}</small></span>
+          <input type="checkbox" checked={draft.mtp && model?.mtp !== false} disabled={busy || model?.mtp === false} onChange={(event) => change({ mtp: event.target.checked })} />
         </label>
         {missingBytes > 0 && engine.freeBytes > 0 && missingBytes > engine.freeBytes && <p className="fieldWarning" role="alert">Not enough free space: {size(missingBytes)} needed, {size(engine.freeBytes)} free. A partly downloaded file may need less.</p>}
         {folderChanged && <p>Check the folder to see which models it contains.</p>}

@@ -33,6 +33,7 @@ type Config struct {
 	Model         string `json:"model"`
 	Vision        bool   `json:"vision"`
 	SSDStreaming  bool   `json:"ssdStreaming"`
+	MTP           bool   `json:"mtp"`
 	ContextTokens int    `json:"contextTokens"`
 	Readiness     string `json:"readiness"`
 	Arguments     string `json:"arguments"`
@@ -99,6 +100,9 @@ func ReadLibrary(catalog []Model, directory string) ([]Model, error) {
 				models[index].ResidentBytes = size
 			}
 			models[index].SizeBytes = size
+			if models[index].Kind == KindModel {
+				models[index].MTP = embeddedMTP(filepath.Join(directory, models[index].File))
+			}
 		}
 	}
 	for _, entry := range entries {
@@ -114,7 +118,7 @@ func ReadLibrary(catalog []Model, directory string) ([]Model, error) {
 			size += sizes[shard]
 		}
 		if complete {
-			models = append(models, Model{ID: name, Kind: KindModel, File: name, Description: "Found in the models directory.", SizeBytes: size, ResidentBytes: size, Available: true})
+			models = append(models, Model{ID: name, Kind: KindModel, File: name, Description: "Found in the models directory.", SizeBytes: size, ResidentBytes: size, Available: true, MTP: embeddedMTP(filepath.Join(directory, name))})
 		}
 	}
 	return models, nil
@@ -190,6 +194,10 @@ func RunRequest(config Config, selected []Model) (runconfig.Request, error) {
 	}
 	if config.SSDStreaming {
 		arguments = append(arguments, "--ssd-streaming")
+	}
+	// ds4 refuses to start when the model has no draft block, so the choice waits for one that does.
+	if config.MTP && (selected[0].MTP == nil || *selected[0].MTP) {
+		arguments = append(arguments, "--mtp")
 	}
 	if config.ContextTokens > 0 {
 		arguments = append(arguments, "--ctx", strconv.Itoa(config.ContextTokens))

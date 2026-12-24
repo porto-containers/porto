@@ -8,9 +8,9 @@ function demoEngine(): InferenceEngine {
   return {
     projectId: 7, name: 'demo-engine', path: '/synthetic/demo-engine', status: 'stopped', port: 0, pinnedPort: 0,
     runCommand: '', built: true, saved: false, freeBytes: 100 * GIB,
-    config: { modelsDir: '/synthetic/models', model: 'small-q2', vision: false, ssdStreaming: false, contextTokens: 0, readiness: 'server', arguments: '' },
+    config: { modelsDir: '/synthetic/models', model: 'small-q2', vision: false, ssdStreaming: false, mtp: false, contextTokens: 0, readiness: 'server', arguments: '' },
     models: [
-      { id: 'small-q2', kind: 'model', file: 'small.gguf', description: 'Small demo model.', sizeBytes: 10 * GIB, residentBytes: 10 * GIB, visionId: '', available: true },
+      { id: 'small-q2', kind: 'model', file: 'small.gguf', description: 'Small demo model.', sizeBytes: 10 * GIB, residentBytes: 10 * GIB, visionId: '', available: true, mtp: true },
       { id: 'large-q2', kind: 'model', file: 'large.gguf', description: 'Large demo model.', sizeBytes: 80 * GIB, residentBytes: 60 * GIB, visionId: 'large-vision', available: false },
       { id: 'large-vision', kind: 'vision', file: 'eyes.gguf', description: 'Demo encoder.', sizeBytes: GIB, residentBytes: GIB, visionId: '', available: false },
     ],
@@ -61,7 +61,7 @@ test('starts a detected model with defaults', async ({ page }) => {
   await panel.getByRole('button', { name: 'Save and start' }).click()
   await expect(panel).toContainText('http://127.0.0.1:41000/v1')
   expect(calls).toEqual([
-    { method: 'PUT', path: '/api/inference/engines/7', body: { modelsDir: '/synthetic/models', model: 'small-q2', vision: false, ssdStreaming: false, contextTokens: 0, readiness: 'answer', arguments: '', port: 8080 } },
+    { method: 'PUT', path: '/api/inference/engines/7', body: { modelsDir: '/synthetic/models', model: 'small-q2', vision: false, ssdStreaming: false, mtp: false, contextTokens: 0, readiness: 'answer', arguments: '', port: 8080 } },
     { method: 'POST', path: '/api/projects/7/start?noPull=1', body: null },
   ])
 })
@@ -79,6 +79,23 @@ test('downloads a missing model only after confirmation and can cancel', async (
   expect(calls[0]).toMatchObject({ method: 'POST', path: '/api/inference/engines/7/download', body: { model: 'large-q2', vision: true, ssdStreaming: true } })
   await panel.getByRole('button', { name: 'Cancel download' }).click()
   await expect(panel).toContainText('Download again to resume')
+})
+
+test('offers speculative decoding only to models that support it', async ({ page }) => {
+  const engine = demoEngine()
+  engine.models.push({ ...engine.models[0], id: 'plain-q2', file: 'plain.gguf', mtp: false })
+  const calls = await mock(page, { supported: true, memoryBytes: 64 * GIB, engines: [engine] })
+  const panel = page.getByRole('region', { name: 'demo-engine' })
+  const toggle = panel.getByLabel('Speculative decoding')
+  await toggle.check()
+  await panel.getByRole('combobox', { name: /^Model/ }).selectOption('plain-q2')
+  await expect(toggle).toBeDisabled()
+  await expect(toggle).not.toBeChecked()
+  await panel.getByRole('combobox', { name: /^Model/ }).selectOption('small-q2')
+  await expect(toggle).toBeChecked()
+  await panel.getByRole('button', { name: 'Save', exact: true }).click()
+  await expect.poll(() => calls.length).toBe(1)
+  expect(calls[0]).toMatchObject({ method: 'PUT', body: { model: 'small-q2', mtp: true } })
 })
 
 test('checks another models folder before choosing a model', async ({ page }) => {

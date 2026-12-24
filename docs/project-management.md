@@ -177,6 +177,16 @@ The dashboard's **Inference** page (under **Development**) sets up and runs
 The page shows the size, the free disk space and ds4's own notes for each model.
 It turns on SSD streaming when a model needs more than three quarters of the
 machine's memory, and image input when the matching vision encoder is present.
+
+**Speculative decoding (MTP)** is off by default. It starts ds4 with `--mtp`,
+which drafts tokens ahead using a block inside the model file. The speedup depends
+on the text, and some prompts get slower. Porto reads the model file to see whether
+it has that block, as GLM, Qwen and Mistral files in ds4's list can. For other
+models Porto leaves the flag out, because ds4 would refuse to start, and keeps your
+choice for the next model that supports it. DeepSeek needs a separate DSpark file
+instead: download it with ds4's script and set `--dspark --mtp-model FILE` in
+**Extra arguments**.
+
 The server listens on `127.0.0.1`. The health check is either a response from
 `/v1/models` or a short answer from the model.
 
@@ -209,7 +219,8 @@ inference section below the Docker engine:
   like the Stop button on the page.
 - **Model** lists the models in the models folder. Choosing one stops the engine,
   saves the new model and starts it. Image input and SSD streaming are set for
-  that model, as on the Inference page. When the engine is stopped, choosing a
+  that model, as on the Inference page. Speculative decoding stays as you set it,
+  for models that support it. When the engine is stopped, choosing a
   model starts it.
 
 To let agents and chats finish first, turn on **Settings > Change local models
@@ -243,6 +254,9 @@ porto run-config ds4 --preset ds4 --model ~/ai/models/model.gguf \
   --args '--ssd-streaming --ctx 32768'
 porto start ds4 --no-pull
 ```
+
+Add `--mtp` to `--args` for speculative decoding with a model that has a built-in
+draft block. The command line passes it on without checking the model.
 
 To launch any engine your own way and wait until the model really answers, skip
 the preset:
