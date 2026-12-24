@@ -19,6 +19,7 @@ const (
 
 	KindModel  = "model"
 	KindVision = "vision"
+	KindDraft  = "draft"
 )
 
 // Model is one download target of the ds4 script.
@@ -32,6 +33,8 @@ type Model struct {
 	ResidentBytes int64  `json:"residentBytes"`
 	VisionID      string `json:"visionId"`
 	Available     bool   `json:"available"`
+	// MTP tells whether the file has a draft block for --mtp; nil until the file is on disk and readable.
+	MTP *bool `json:"mtp,omitempty"`
 }
 
 var (

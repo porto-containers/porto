@@ -57,20 +57,31 @@ export type InferenceConfig = {
   model: string
   vision: boolean
   ssdStreaming: boolean
+  mtp: boolean
   contextTokens: number
   readiness: 'server' | 'answer'
   arguments: string
+  exactSampling: boolean
+  sessions: number
+  outputTokens: number
+  powerPercent: number
+  ssdCacheGB: number
+  kvCacheDir: string
+  kvCacheGB: number
+  drafts?: Record<string, string>
+  commands?: Record<string, string>
 }
 
 export type InferenceModel = {
   id: string
-  kind: 'model' | 'vision'
+  kind: 'model' | 'vision' | 'draft'
   file: string
   description: string
   sizeBytes: number
   residentBytes: number
   visionId: string
   available: boolean
+  mtp?: boolean
 }
 
 export type InferenceDownload = {

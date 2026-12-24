@@ -177,6 +177,39 @@ The dashboard's **Inference** page (under **Development**) sets up and runs
 The page shows the size, the free disk space and ds4's own notes for each model.
 It turns on SSD streaming when a model needs more than three quarters of the
 machine's memory, and image input when the matching vision encoder is present.
+
+**Speculative decoding (MTP)** is off by default. It starts ds4 with `--mtp`,
+which drafts tokens ahead using a block inside the model file. The speedup depends
+on the text, and some prompts get slower. Porto reads the model file to see whether
+it has that block, as GLM, Qwen and Mistral files in ds4's list can. For other
+models Porto leaves the flag out, because ds4 would refuse to start, and keeps your
+choice for the next model that supports it.
+
+DeepSeek needs a separate DSpark file instead. Put it in the models folder and
+choose it under **Draft model (DSpark)**, which appears once a file with `dspark`
+in its name is there. Each file fits one checkpoint, so the choice is saved per
+model. DeepSeek V4 drafts do not work with SSD streaming; V4.1 drafts do.
+**Exact sampling** keeps the normal randomness of answers while drafting.
+
+**Performance and cache** holds options that use the engine's default when empty:
+
+| Option | ds4 flag | Use |
+| --- | --- | --- |
+| Prompt cache folder and size | `--kv-disk-dir`, `--kv-disk-space-mb` | Reuse long prompts after a restart. The files contain your prompts. |
+| Parallel requests | `--batched-session` | Answer several requests at once. Each needs memory for its own context. Turns off speculative decoding, except for Qwen3.8 on Macs. |
+| Output token limit | `--tokens` | Limit answers when an app sets no limit. |
+| GPU power | `--power` | Run cooler and quieter, but slower. |
+| SSD streaming cache | `--ssd-streaming-cache-experts` | Memory for model parts read from disk, with SSD streaming on. |
+
+Other flags go in **Extra arguments**. Take care with `--cors`: it lets web pages
+open in your browser use the model.
+
+To change the launch command itself, save the form, then select **Edit command**.
+Editing may stop ds4 from working: Porto runs your command as written, so keep
+`--host 127.0.0.1` and `--port $PORT`. The edited command is saved for that model
+only and replaces the options above except port and health check. They stay locked
+until you select **Reset to default**.
+
 The server listens on `127.0.0.1`. The health check is either a response from
 `/v1/models` or a short answer from the model.
 
@@ -209,7 +242,8 @@ inference section below the Docker engine:
   like the Stop button on the page.
 - **Model** lists the models in the models folder. Choosing one stops the engine,
   saves the new model and starts it. Image input and SSD streaming are set for
-  that model, as on the Inference page. When the engine is stopped, choosing a
+  that model, as on the Inference page. Speculative decoding stays as you set it,
+  for models that support it. When the engine is stopped, choosing a
   model starts it.
 
 To let agents and chats finish first, turn on **Settings > Change local models
@@ -243,6 +277,9 @@ porto run-config ds4 --preset ds4 --model ~/ai/models/model.gguf \
   --args '--ssd-streaming --ctx 32768'
 porto start ds4 --no-pull
 ```
+
+Add `--mtp` to `--args` for speculative decoding with a model that has a built-in
+draft block. The command line passes it on without checking the model.
 
 To launch any engine your own way and wait until the model really answers, skip
 the preset:

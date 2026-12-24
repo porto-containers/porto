@@ -124,10 +124,10 @@ func Apply(project app.Project, request Request) (app.Project, error) {
 	if project.Strategy == "compose" && (project.RunCommand != "" || project.StopCommand != "") {
 		return project, errors.New("Compose projects launch and stop from their Compose file; only the readiness check can be changed")
 	}
-	if err := validateCommand("run", project.RunCommand); err != nil {
+	if err := ValidateCommand("run", project.RunCommand); err != nil {
 		return project, err
 	}
-	if err := validateCommand("stop", project.StopCommand); err != nil {
+	if err := ValidateCommand("stop", project.StopCommand); err != nil {
 		return project, err
 	}
 	if err := validateReadinessPath(project.ReadinessPath); err != nil {
@@ -186,7 +186,8 @@ func resolveModel(projectPath string, preset Preset, model string) (string, erro
 	return model, nil
 }
 
-func validateCommand(kind, command string) error {
+// ValidateCommand checks a shell command that Porto stores and runs.
+func ValidateCommand(kind, command string) error {
 	if len(command) > maxCommandLength {
 		return fmt.Errorf("%s command must be at most %d bytes", kind, maxCommandLength)
 	}
