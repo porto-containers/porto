@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"time"
 
 	"github.com/porto-containers/porto/internal/app"
@@ -162,6 +163,12 @@ func (s *Server) storeInferenceConfig(w http.ResponseWriter, r *http.Request) (i
 		return fail(http.StatusBadRequest, errors.New("models directory is required"))
 	}
 	request.ModelsDir = filepath.Clean(directory)
+	if request.KVCacheDir = strings.TrimSpace(request.KVCacheDir); request.KVCacheDir != "" {
+		if directory, err = s.expandScanRoot(request.KVCacheDir); err != nil {
+			return fail(http.StatusBadRequest, err)
+		}
+		request.KVCacheDir = filepath.Clean(directory)
+	}
 	if err := request.Validate(); err != nil {
 		return fail(http.StatusBadRequest, err)
 	}

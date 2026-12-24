@@ -911,6 +911,20 @@
   align-content: start;
 }
 
+.inferenceFields small {
+  color: var(--ink-soft);
+  font-size: 12px;
+}
+
+.inferenceAdvanced summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.inferenceAdvanced[open] summary {
+  margin-bottom: 12px;
+}
+
 .inferenceEngine select,
 .inferenceEngine input:not([type='checkbox']) {
   width: 100%;

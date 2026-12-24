@@ -19,6 +19,7 @@ const (
 
 	KindModel  = "model"
 	KindVision = "vision"
+	KindDraft  = "draft"
 )
 
 // Model is one download target of the ds4 script.

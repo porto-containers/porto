@@ -148,6 +148,16 @@ func TestLocalInferenceSwapsModels(t *testing.T) {
 	f.local(http.MethodPut, "/model", `{"projectId":1,"model":"demo-slow"}`, http.StatusOK)
 }
 
+func TestInferenceExpandsThePromptCacheFolder(t *testing.T) {
+	f := newLocalFixture(t)
+	home := t.TempDir()
+	f.server.userHomeDir = func() (string, error) { return home, nil }
+	code, engine, body := f.call(http.MethodPut, "/engine", f.config("demo-q2", `,"kvCacheDir":" ~/kv "`))
+	if want := filepath.Join(home, "kv"); code != http.StatusOK || engine.Config.KVCacheDir != want || !strings.Contains(engine.RunCommand, "--kv-disk-dir '"+want+"'") {
+		t.Fatalf("save = %d %s", code, body)
+	}
+}
+
 func TestEditedCommandsFollowTheirModelUntilReset(t *testing.T) {
 	f := newLocalFixture(t)
 	custom := `exec ./ds4-server -m custom --port $PORT`

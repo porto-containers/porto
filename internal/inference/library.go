@@ -37,7 +37,18 @@ type Config struct {
 	MTP           bool   `json:"mtp"`
 	ContextTokens int    `json:"contextTokens"`
 	Readiness     string `json:"readiness"`
-	Arguments     string `json:"arguments"`
+	// ExactSampling keeps the normal sampling distribution while drafting.
+	ExactSampling bool `json:"exactSampling"`
+	// Zero leaves the engine's default for these numbers.
+	Sessions     int    `json:"sessions"`
+	OutputTokens int    `json:"outputTokens"`
+	PowerPercent int    `json:"powerPercent"`
+	SSDCacheGB   int    `json:"ssdCacheGB"`
+	KVCacheDir   string `json:"kvCacheDir"`
+	KVCacheGB    int    `json:"kvCacheGB"`
+	Arguments    string `json:"arguments"`
+	// Drafts holds DSpark files in the models directory, by model ID, because each fits only one checkpoint.
+	Drafts map[string]string `json:"drafts,omitempty"`
 	// Commands holds launch commands edited by hand, by model ID. They replace the generated command.
 	Commands map[string]string `json:"commands,omitempty"`
 }
@@ -48,6 +59,26 @@ func (c Config) Validate() error {
 	}
 	if c.ContextTokens < 0 || c.ContextTokens > 10_000_000 {
 		return errors.New("context size must be between 0 and 10000000 tokens")
+	}
+	if c.Sessions != 0 && (c.Sessions < 2 || c.Sessions > 64) {
+		return errors.New("parallel requests must be between 2 and 64, or 0 for one at a time")
+	}
+	if c.OutputTokens < 0 || c.OutputTokens > 10_000_000 {
+		return errors.New("output tokens must be between 0 and 10000000")
+	}
+	if c.PowerPercent < 0 || c.PowerPercent > 100 {
+		return errors.New("GPU power must be between 1 and 100 percent, or 0 for the default")
+	}
+	if min(c.SSDCacheGB, c.KVCacheGB) < 0 || max(c.SSDCacheGB, c.KVCacheGB) > 100_000 {
+		return errors.New("cache sizes must be between 0 and 100000 GB")
+	}
+	if c.KVCacheDir != "" && (!filepath.IsAbs(c.KVCacheDir) || strings.ContainsFunc(c.KVCacheDir, unicode.IsControl)) {
+		return errors.New("prompt cache directory must be an absolute path")
+	}
+	for model, file := range c.Drafts {
+		if model == "" || filepath.Base(file) != file || !strings.HasSuffix(file, ".gguf") || strings.ContainsFunc(file, unicode.IsControl) {
+			return errors.New("a draft model must be a GGUF file in the models directory")
+		}
 	}
 	if c.Readiness != ReadyServer && c.Readiness != ReadyAnswer {
 		return errors.New("readiness must be server or answer")
@@ -119,6 +150,10 @@ func ReadLibrary(catalog []Model, directory string) ([]Model, error) {
 	for _, entry := range entries {
 		name := entry.Name()
 		size := sizes[name]
+		if size > 0 && !known[name] && isDraftName(name) {
+			models = append(models, Model{ID: name, Kind: KindDraft, File: name, SizeBytes: size, ResidentBytes: size, Available: true})
+			continue
+		}
 		if size == 0 || known[name] || isLaterShard(name) || isAccessoryName(name) {
 			continue
 		}
@@ -163,9 +198,11 @@ func isLaterShard(name string) bool {
 
 func isAccessoryName(name string) bool {
 	lower := strings.ToLower(name)
-	return strings.HasPrefix(lower, "mmproj") || strings.Contains(lower, "dspark-support") ||
+	return strings.HasPrefix(lower, "mmproj") ||
 		strings.HasSuffix(lower, "-vision.gguf") || strings.HasSuffix(lower, "vision-encoder.gguf")
 }
+
+func isDraftName(name string) bool { return strings.Contains(strings.ToLower(name), "dspark") }
 
 // Find resolves a catalog ID or file name.
 func Find(models []Model, id string) (Model, bool) {
@@ -222,13 +259,45 @@ func launchRequest(config Config, selected []Model) (runconfig.Request, error) {
 	}
 	if config.SSDStreaming {
 		arguments = append(arguments, "--ssd-streaming")
+		if config.SSDCacheGB > 0 {
+			arguments = append(arguments, "--ssd-streaming-cache-experts", strconv.Itoa(config.SSDCacheGB)+"GB")
+		}
 	}
 	// ds4 refuses to start when the model has no draft block, so the choice waits for one that does.
-	if config.MTP && (selected[0].MTP == nil || *selected[0].MTP) {
+	drafting := config.MTP && (selected[0].MTP == nil || *selected[0].MTP)
+	if draft := config.Drafts[selected[0].ID]; draft != "" {
+		file, err := runconfig.ShellQuote(filepath.Join(config.ModelsDir, draft))
+		if err != nil {
+			return runconfig.Request{}, err
+		}
+		arguments = append(arguments, "--dspark", "--mtp-model", file)
+		drafting = true
+	} else if drafting {
 		arguments = append(arguments, "--mtp")
+	}
+	if drafting && config.ExactSampling {
+		arguments = append(arguments, "--mtp-exact-sampling")
 	}
 	if config.ContextTokens > 0 {
 		arguments = append(arguments, "--ctx", strconv.Itoa(config.ContextTokens))
+	}
+	for _, option := range []struct {
+		flag  string
+		value int
+	}{{"--tokens", config.OutputTokens}, {"--batched-session", config.Sessions}, {"--power", config.PowerPercent}} {
+		if option.value > 0 {
+			arguments = append(arguments, option.flag, strconv.Itoa(option.value))
+		}
+	}
+	if config.KVCacheDir != "" {
+		directory, err := runconfig.ShellQuote(config.KVCacheDir)
+		if err != nil {
+			return runconfig.Request{}, err
+		}
+		arguments = append(arguments, "--kv-disk-dir", directory)
+		if config.KVCacheGB > 0 {
+			arguments = append(arguments, "--kv-disk-space-mb", strconv.Itoa(config.KVCacheGB*1024))
+		}
 	}
 	if extra := strings.TrimSpace(config.Arguments); extra != "" {
 		arguments = append(arguments, extra)

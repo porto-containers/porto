@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/porto-containers/porto/internal/runconfig"
 )
 
 func ggufText(value string) []byte {
@@ -86,6 +88,54 @@ func TestRunRequestUsesTheEditedCommandOfTheModel(t *testing.T) {
 		if config.Validate() == nil {
 			t.Errorf("accepted %.40v", commands)
 		}
+	}
+}
+
+func TestRunRequestAddsServerOptions(t *testing.T) {
+	no := false
+	dir := t.TempDir()
+	model := []Model{{ID: "a", Kind: KindModel, File: "a.gguf", MTP: &no}}
+	config := Config{
+		ModelsDir: dir, Readiness: ReadyServer, SSDStreaming: true, SSDCacheGB: 40, MTP: true, ExactSampling: true, Sessions: 4,
+		OutputTokens: 2048, PowerPercent: 70, KVCacheDir: filepath.Join(dir, "demo cache"), KVCacheGB: 8, Arguments: "--cors", Drafts: map[string]string{"a": "a-DSpark.gguf"},
+	}
+	if err := config.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	draft, err := runconfig.ShellQuote(filepath.Join(dir, "a-DSpark.gguf"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	cache, err := runconfig.ShellQuote(config.KVCacheDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := "--ssd-streaming --ssd-streaming-cache-experts 40GB --dspark --mtp-model " + draft + " --mtp-exact-sampling --tokens 2048 --batched-session 4 --power 70 --kv-disk-dir " + cache + " --kv-disk-space-mb 8192 --cors"
+	if request, err := RunRequest(config, model); err != nil || request.Arguments != want {
+		t.Fatalf("arguments = %q, %v, want %q", request.Arguments, err, want)
+	}
+	// Dependent options do nothing without the option they belong to, and drafts stay with their model.
+	config = Config{ModelsDir: dir, SSDCacheGB: 40, ExactSampling: true, KVCacheGB: 8, Drafts: map[string]string{"b": "b-DSpark.gguf"}}
+	if request, err := RunRequest(config, model); err != nil || request.Arguments != "" {
+		t.Fatalf("unused options = %q, %v", request.Arguments, err)
+	}
+	for _, invalid := range []Config{{Sessions: 1}, {Sessions: 65}, {OutputTokens: -1}, {PowerPercent: 101}, {SSDCacheGB: -1}, {KVCacheGB: 100_001}, {KVCacheDir: "relative"}, {Drafts: map[string]string{"a": "../x.gguf"}}, {Drafts: map[string]string{"a": "x"}}} {
+		invalid.ModelsDir, invalid.Readiness = dir, ReadyServer
+		if invalid.Validate() == nil {
+			t.Errorf("accepted %+v", invalid)
+		}
+	}
+}
+
+func TestReadLibraryListsDraftFilesSeparately(t *testing.T) {
+	dir := t.TempDir()
+	write(t, dir, "Demo-DSpark.gguf", "x")
+	models, err := ReadLibrary(nil, dir)
+	if err != nil || len(models) != 1 || models[0].Kind != KindDraft {
+		t.Fatalf("models = %+v, %v", models, err)
+	}
+	if _, err := Selection(models, Config{Model: "Demo-DSpark.gguf"}); err == nil {
+		t.Fatal("a draft was accepted as the model")
 	}
 }
 

@@ -183,16 +183,32 @@ which drafts tokens ahead using a block inside the model file. The speedup depen
 on the text, and some prompts get slower. Porto reads the model file to see whether
 it has that block, as GLM, Qwen and Mistral files in ds4's list can. For other
 models Porto leaves the flag out, because ds4 would refuse to start, and keeps your
-choice for the next model that supports it. DeepSeek needs a separate DSpark file
-instead: download it with ds4's script and set `--dspark --mtp-model FILE` in
-**Extra arguments**.
+choice for the next model that supports it.
+
+DeepSeek needs a separate DSpark file instead. Put it in the models folder and
+choose it under **Draft model (DSpark)**, which appears once a file with `dspark`
+in its name is there. Each file fits one checkpoint, so the choice is saved per
+model. DeepSeek V4 drafts do not work with SSD streaming; V4.1 drafts do.
+**Exact sampling** keeps the normal randomness of answers while drafting.
+
+**Performance and cache** holds options that use the engine's default when empty:
+
+| Option | ds4 flag | Use |
+| --- | --- | --- |
+| Prompt cache folder and size | `--kv-disk-dir`, `--kv-disk-space-mb` | Reuse long prompts after a restart. The files contain your prompts. |
+| Parallel requests | `--batched-session` | Answer several requests at once. Each needs memory for its own context. Turns off speculative decoding, except for Qwen3.8 on Macs. |
+| Output token limit | `--tokens` | Limit answers when an app sets no limit. |
+| GPU power | `--power` | Run cooler and quieter, but slower. |
+| SSD streaming cache | `--ssd-streaming-cache-experts` | Memory for model parts read from disk, with SSD streaming on. |
+
+Other flags go in **Extra arguments**. Take care with `--cors`: it lets web pages
+open in your browser use the model.
 
 To change the launch command itself, save the form, then select **Edit command**.
 Editing may stop ds4 from working: Porto runs your command as written, so keep
 `--host 127.0.0.1` and `--port $PORT`. The edited command is saved for that model
-only and replaces the context size, extra arguments, image input, SSD streaming and
-MTP options, which stay locked until you select **Reset to default**. The port and
-health check still apply.
+only and replaces the options above except port and health check. They stay locked
+until you select **Reset to default**.
 
 The server listens on `127.0.0.1`. The health check is either a response from
 `/v1/models` or a short answer from the model.
