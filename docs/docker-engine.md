@@ -55,7 +55,7 @@ BuildKit socket or Lima `buildctl dial-stdio`
 
 The API server is part of the Porto daemon and starts whenever the Docker runtime is enabled. Docker is enabled by default for new Porto installations and can be toggled with `porto runtime enable docker` or `porto runtime disable docker`. The execution backend is independent:
 
-- If `nerdctl`, containerd, and BuildKit are available in Porto's `PATH`, Porto uses the local containerd installation and connects to containerd directly for supported operations.
+- If `nerdctl`, containerd, and BuildKit are available in Porto's `PATH`, Porto uses the local containerd installation and connects to containerd directly for supported operations. It tries `CONTAINERD_ADDRESS`, `NERDCTL_ADDRESS`, the user's rootless sockets, then `/run/containerd/containerd.sock`, skips sockets that do not answer, and creates its containerd namespace (`CONTAINERD_NAMESPACE`, `default` when unset) on a new installation.
 - Otherwise, the packaged desktop app automatically creates a persistent Lima VM named `porto-engine` with rootless containerd, BuildKit, and writable default host mounts on first launch, including on Windows. Porto installs its bundled Linux runtime helper and configures QEMU user-mode emulation only in that owned VM. CLI-only installations can run `porto docker engine-install`.
 
 An explicit supported Rosetta policy selects VZ and its amd64 userspace handler

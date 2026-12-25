@@ -44,7 +44,9 @@ func (m *Manager) streamUploadedBuildContext(ctx context.Context, request BuildR
 		return err
 	}
 	contextDirectory := filepath.Join(directory, "context")
-	if err := os.Mkdir(contextDirectory, 0o700); err != nil {
+	// The private upload directory keeps other users out, so the context itself
+	// can carry the permissions that the image will get.
+	if err := os.Mkdir(contextDirectory, 0o755); err != nil {
 		return err
 	}
 	if err := extractDockerBuildContext(ctx, contextDirectory, archive); err != nil {
@@ -89,6 +91,7 @@ func extractDockerBuildContext(ctx context.Context, directory string, archive io
 	defer root.Close()
 	reader := tar.NewReader(archive)
 	entries := 0
+	directoryModes := make(map[string]os.FileMode)
 	for {
 		if err := ctx.Err(); err != nil {
 			return context.Cause(ctx)
@@ -98,7 +101,7 @@ func extractDockerBuildContext(ctx context.Context, directory string, archive io
 			if entries == 0 {
 				return errors.New("empty build archive")
 			}
-			return nil
+			return applyBuildDirectoryModes(root, directoryModes)
 		}
 		if err != nil {
 			return err
@@ -114,21 +117,24 @@ func extractDockerBuildContext(ctx context.Context, directory string, archive io
 		if entries > 100_000 {
 			return errors.New("build archive exceeds 100000 entries")
 		}
-		if err := root.MkdirAll(filepath.FromSlash(path.Dir(name)), 0o700); err != nil {
+		if err := root.MkdirAll(filepath.FromSlash(path.Dir(name)), 0o755); err != nil {
 			return err
 		}
 		switch header.Typeflag {
 		case tar.TypeDir:
-			if err := root.MkdirAll(filepath.FromSlash(name), 0o700); err != nil {
+			if err := root.MkdirAll(filepath.FromSlash(name), 0o755); err != nil {
 				return err
 			}
+			directoryModes[name] = os.FileMode(header.Mode) & 0o777
 		case tar.TypeReg, tar.TypeRegA:
 			file, err := root.OpenFile(filepath.FromSlash(name), os.O_CREATE|os.O_EXCL|os.O_WRONLY, os.FileMode(header.Mode)&0o777)
 			if err != nil {
 				return err
 			}
 			_, copyErr := io.Copy(file, reader)
-			if err := errors.Join(copyErr, file.Close()); err != nil {
+			// Creation applied the daemon's umask; the image must get the archived mode.
+			chmodErr := file.Chmod(os.FileMode(header.Mode) & 0o777)
+			if err := errors.Join(copyErr, chmodErr, file.Close()); err != nil {
 				return err
 			}
 		case tar.TypeSymlink:
@@ -149,6 +155,18 @@ func extractDockerBuildContext(ctx context.Context, directory string, archive io
 			return fmt.Errorf("%w: build archive entry type %d", ErrUnsupported, header.Typeflag)
 		}
 	}
+}
+
+// applyBuildDirectoryModes runs after extraction so that a read-only directory
+// cannot block its own contents. The owner keeps full access: the build has to
+// read the context and Porto has to delete it.
+func applyBuildDirectoryModes(root *os.Root, modes map[string]os.FileMode) error {
+	for name, mode := range modes {
+		if err := root.Chmod(filepath.FromSlash(name), mode|0o700); err != nil {
+			return fmt.Errorf("set build context directory permissions: %w", err)
+		}
+	}
+	return nil
 }
 
 func confinedBuildArchivePath(name string) bool {
