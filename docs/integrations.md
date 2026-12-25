@@ -12,7 +12,7 @@ integrations below. Local image analysis remains its own
 
 ## sql-not-so-lite
 
-Enable [sql-not-so-lite](https://github.com/mbianchidev/sql-not-so-lite) in **Settings** to create SQLite databases and find the ones in your projects. They appear on the [Databases](databases.md#sqlite) page. Porto checks managed project roots for files with SQLite extensions and validates the SQLite file header before doing external work, so nothing is installed or started until a project has a database or you create one.
+Enable [sql-not-so-lite](https://github.com/synctune-open/sql-not-so-lite) in **Settings** to create SQLite databases and find the ones in your projects. They appear on the [Databases](databases.md#sqlite) page. Porto checks managed project roots for files with SQLite extensions and validates the SQLite file header before doing external work, so nothing is installed or started until a project has a database or you create one.
 
 ### Existing installations
 
@@ -44,7 +44,7 @@ reported; Porto does not delete or recreate stale project directories.
 
 ## Etcqlite
 
-[Etcqlite](https://github.com/mbianchidev/etcqlite) is an opt-in native datastore
+[Etcqlite](https://github.com/synctune-open/etcqlite) is an opt-in native datastore
 integration on **macOS and Linux**. It supports a standalone member or three
 host-local quorum members, plus the external-etcd endpoint contract for
 **new k3s clusters only**. Three members on one host do not provide independent

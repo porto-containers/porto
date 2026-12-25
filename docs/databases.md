@@ -73,7 +73,7 @@ connection details but does not stop, start or delete them.
 
 ## SQLite
 
-SQLite support comes from [sql-not-so-lite](https://github.com/mbianchidev/sql-not-so-lite).
+SQLite support comes from [sql-not-so-lite](https://github.com/synctune-open/sql-not-so-lite).
 Enable it in **Settings**, then:
 
 ```sh

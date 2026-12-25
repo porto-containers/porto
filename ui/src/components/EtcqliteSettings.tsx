@@ -90,7 +90,7 @@ export function EtcqliteSettings({
       <div className="hygieneIntro">
         <h2 id="etcqlite-integration-title">Optional Etcqlite datastore</h2>
         <p>
-          Explicitly manage <a className="integrationRepoLink" href="https://github.com/mbianchidev/etcqlite" target="_blank" rel="noreferrer">Etcqlite</a> members
+          Explicitly manage <a className="integrationRepoLink" href="https://github.com/synctune-open/etcqlite" target="_blank" rel="noreferrer">Etcqlite</a> members
           and select their external-etcd endpoint only for new k3s clusters. Existing clusters and datastore defaults stay unchanged.
         </p>
         <p>Requires separately installed, matching etcqlite and etcqlite-snapshot binaries on macOS or Linux. No automatic install or project scanning.</p>
