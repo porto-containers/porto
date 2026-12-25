@@ -31,9 +31,11 @@ import (
 	"github.com/porto-containers/porto/internal/runtimes"
 	"github.com/porto-containers/porto/internal/windowscontainers"
 	"google.golang.org/grpc"
+	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/credentials/insecure"
 	grpc_health_v1 "google.golang.org/grpc/health/grpc_health_v1"
 	"google.golang.org/grpc/metadata"
+	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
@@ -222,6 +224,10 @@ func (m *Manager) connectContainerRuntime(ctx context.Context) (containerRuntime
 	helperPath, _ := m.lookPath("porto-runtime-helper")
 	var dialErrors []error
 	for _, address := range localContainerdAddresses() {
+		if err := probeLocalContainerd(ctx, address); err != nil {
+			dialErrors = append(dialErrors, fmt.Errorf("%s: %w", address, err))
+			continue
+		}
 		runtimeClient, err := newGRPCContainerRuntime(
 			ctx,
 			namespace,
@@ -245,6 +251,19 @@ func (m *Manager) connectContainerRuntime(ctx context.Context) (containerRuntime
 		dialErrors = append(dialErrors, fmt.Errorf("%s: %w", address, err))
 	}
 	return nil, fmt.Errorf("%w; containerd socket discovery failed: %w", ErrUnavailable, errors.Join(dialErrors...))
+}
+
+// probeLocalContainerd rejects absent sockets at once. The gRPC health check
+// waits for readiness, so each one would otherwise use up its whole timeout
+// before the next address is tried.
+func probeLocalContainerd(ctx context.Context, address string) error {
+	probeContext, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	connection, err := dialLocalContainerd(probeContext, address)
+	if err != nil {
+		return err
+	}
+	return connection.Close()
 }
 
 func newGRPCContainerRuntime(
@@ -317,7 +336,8 @@ func newGRPCContainerRuntime(
 	}
 	namespaceContext, cancelNamespace := context.WithTimeout(ctx, 10*time.Second)
 	defer cancelNamespace()
-	namespaces, err := namespacesapi.NewNamespacesClient(connection).List(
+	namespacesClient := namespacesapi.NewNamespacesClient(connection)
+	namespaces, err := namespacesClient.List(
 		namespaceContext,
 		&namespacesapi.ListNamespacesRequest{},
 	)
@@ -334,8 +354,20 @@ func newGRPCContainerRuntime(
 			return runtimeClient, nil
 		}
 	}
-	_ = connection.Close()
-	return nil, fmt.Errorf("%w; containerd namespace %q does not exist", ErrUnavailable, namespace)
+	if namespace == windowscontainers.Namespace {
+		// The Windows worker creates this namespace with its ownership markers.
+		_ = connection.Close()
+		return nil, fmt.Errorf("%w; containerd namespace %q does not exist", ErrUnavailable, namespace)
+	}
+	// A new containerd has no namespaces until a client creates one.
+	_, err = namespacesClient.Create(namespaceContext, &namespacesapi.CreateNamespaceRequest{
+		Namespace: &namespacesapi.Namespace{Name: namespace},
+	})
+	if err != nil && status.Code(err) != codes.AlreadyExists {
+		_ = connection.Close()
+		return nil, fmt.Errorf("create containerd namespace %q: %w", namespace, err)
+	}
+	return runtimeClient, nil
 }
 
 func configuredContainerdNamespace() string {
