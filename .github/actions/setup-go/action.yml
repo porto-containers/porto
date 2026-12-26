@@ -25,7 +25,9 @@ runs:
         echo "PORTO_GO_MODULE_CACHE=$modules" >> "$GITHUB_ENV"
         echo "PORTO_GO_BUILD_CACHE=$build" >> "$GITHUB_ENV"
 
+    # Only main saves: nothing else can read a cache that a pull request or a tag saved, and it would evict main's.
     - name: Cache Go modules
+      if: github.ref == 'refs/heads/main'
       uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: ${{ env.PORTO_GO_MODULE_CACHE }}
@@ -33,8 +35,27 @@ runs:
         restore-keys: |
           porto-go-mod-v1-${{ runner.os }}-${{ runner.arch }}-
 
+    - name: Cache Go modules (read only)
+      if: github.ref != 'refs/heads/main'
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ env.PORTO_GO_MODULE_CACHE }}
+        key: porto-go-mod-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('go.sum', 'scripts/bundle-desktop-runtime.sh', 'scripts/bundle-synchronization-runtime.sh', 'scripts/bundle-windows-containers.sh') }}
+        restore-keys: |
+          porto-go-mod-v1-${{ runner.os }}-${{ runner.arch }}-
+
     - name: Cache Go build objects
+      if: github.ref == 'refs/heads/main'
       uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ env.PORTO_GO_BUILD_CACHE }}
+        key: porto-go-build-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.go.outputs.go-version }}-${{ inputs.cache-scope }}-${{ hashFiles('go.sum', 'scripts/bundle-desktop-runtime.sh', 'scripts/bundle-synchronization-runtime.sh', 'scripts/patches/*.patch') }}
+        restore-keys: |
+          porto-go-build-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.go.outputs.go-version }}-${{ inputs.cache-scope }}-
+
+    - name: Cache Go build objects (read only)
+      if: github.ref != 'refs/heads/main'
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: ${{ env.PORTO_GO_BUILD_CACHE }}
         key: porto-go-build-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.go.outputs.go-version }}-${{ inputs.cache-scope }}-${{ hashFiles('go.sum', 'scripts/bundle-desktop-runtime.sh', 'scripts/bundle-synchronization-runtime.sh', 'scripts/patches/*.patch') }}

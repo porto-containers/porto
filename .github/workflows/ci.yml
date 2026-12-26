@@ -16,8 +16,60 @@ permissions:
   contents: read
 
 jobs:
+  # Merging an up-to-date pull request gives main the files that its run just passed with, so they are not
+  # tested twice. Everything runs again when that run is over a day old (audits must be fresh) or when
+  # dependencies or workflows changed (only main writes caches that every pull request can read).
+  # The same goes when main has no compiler cache to offer.
+  reuse:
+    name: Look for a passed run of the same files
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    # Without an answer from this job, everything runs.
+    continue-on-error: true
+    permissions:
+      actions: read
+      contents: read
+      pull-requests: read
+    outputs:
+      verified: ${{ steps.check.outputs.verified }}
+    steps:
+      - id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          BEFORE: ${{ github.event.before }}
+          SHA: ${{ github.sha }}
+          CACHE_INPUTS: '(^|/)(go\.sum|package-lock\.json)$|^scripts/(patches/|bundle-|windows-container-toolchain|download-file|test-docker-clients|ci-ubuntu-snapshot)|^\.github/'
+        run: |
+          changed="$(gh api "repos/$REPO/compare/$BEFORE...$SHA" --jq '.files[].filename')"
+          if [ "$(wc -l <<<"$changed")" -ge 300 ] || grep -E "$CACHE_INPUTS" <<<"$changed"; then
+            echo "Dependencies or workflows changed; running everything."
+            exit 0
+          fi
+          caches="$(gh api "repos/$REPO/actions/caches?ref=refs/heads/main&key=porto-go-build-v1-macOS" --jq .total_count)"
+          if [ "$caches" -eq 0 ]; then
+            echo "Main has no cache for pull requests; running everything."
+            exit 0
+          fi
+          tree="$(gh api "repos/$REPO/git/commits/$SHA" --jq .tree.sha)"
+          since="$(date -u -d '1 day ago' +%Y-%m-%dT%H:%M:%SZ)"
+          for head in $(gh api "repos/$REPO/commits/$SHA/pulls" --jq '.[].head.sha'); do
+            [ "$(gh api "repos/$REPO/git/commits/$head" --jq .tree.sha)" = "$tree" ] || continue
+            run="$(gh api "repos/$REPO/actions/workflows/ci.yml/runs?head_sha=$head&event=pull_request&status=success" \
+              --jq "[.workflow_runs[] | select(.updated_at > \"$since\")][0].html_url // empty")"
+            if [ -n "$run" ]; then
+              echo "::notice::The same files already passed in $run"
+              echo "verified=true" >>"$GITHUB_OUTPUT"
+              exit 0
+            fi
+          done
+          echo "No recent pull request run passed with these files; running everything."
+
   go:
     name: Go ${{ matrix.go }} (${{ matrix.os }})
+    needs: reuse
+    if: ${{ !cancelled() && needs.reuse.outputs.verified != 'true' }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 25
     env:
@@ -122,6 +174,8 @@ jobs:
 
   platform-networking:
     name: Native HTTPS and console (${{ matrix.os }})
+    needs: reuse
+    if: ${{ !cancelled() && needs.reuse.outputs.verified != 'true' }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     strategy:
@@ -189,6 +243,8 @@ jobs:
 
   native-windows-containers:
     name: Native Windows containers (windows-2025/amd64)
+    needs: reuse
+    if: ${{ !cancelled() && needs.reuse.outputs.verified != 'true' }}
     runs-on: windows-2025
     timeout-minutes: 30
     env:
@@ -233,6 +289,8 @@ jobs:
 
   cross-build:
     name: Cross build (${{ matrix.goos }}/${{ matrix.goarch }})
+    needs: reuse
+    if: ${{ !cancelled() && needs.reuse.outputs.verified != 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     strategy:
@@ -264,6 +322,8 @@ jobs:
 
   linux-toolchain:
     name: Installed Linux toolchain (${{ matrix.arch }})
+    needs: reuse
+    if: ${{ !cancelled() && needs.reuse.outputs.verified != 'true' }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 90
     strategy:
@@ -386,6 +446,8 @@ jobs:
 
   development-clients:
     name: Development clients (${{ matrix.backend }}, ${{ matrix.os }})
+    needs: reuse
+    if: ${{ !cancelled() && needs.reuse.outputs.verified != 'true' }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 75
     strategy:
@@ -457,6 +519,8 @@ jobs:
 
   runtime-data:
     name: Runtime data (${{ matrix.phase }}, ${{ matrix.runtime.backend }}, ${{ matrix.runtime.os }})
+    needs: reuse
+    if: ${{ !cancelled() && needs.reuse.outputs.verified != 'true' }}
     runs-on: ${{ matrix.runtime.os }}
     timeout-minutes: 85
     strategy:
@@ -506,6 +570,8 @@ jobs:
   # long as all of these steps together, shares one runner.
   macos:
     name: macOS (Go, native filesystem, development clients)
+    needs: reuse
+    if: ${{ !cancelled() && needs.reuse.outputs.verified != 'true' }}
     runs-on: macos-latest
     timeout-minutes: 90
     steps:
@@ -572,6 +638,8 @@ jobs:
 
   native-files:
     name: Native filesystem (windows-2025)
+    needs: reuse
+    if: ${{ !cancelled() && needs.reuse.outputs.verified != 'true' }}
     runs-on: windows-2025
     timeout-minutes: 20
     steps:
@@ -607,6 +675,8 @@ jobs:
 
   ui:
     name: UI (Node ${{ matrix.node }})
+    needs: reuse
+    if: ${{ !cancelled() && needs.reuse.outputs.verified != 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     defaults:
@@ -705,6 +775,8 @@ jobs:
 
   native-installers:
     name: Native installers (${{ matrix.goos }}/${{ matrix.arch }})
+    needs: reuse
+    if: ${{ !cancelled() && needs.reuse.outputs.verified != 'true' }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 120
     env:
