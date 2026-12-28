@@ -42,7 +42,11 @@ func (m *Manager) TagImage(ctx context.Context, source, target string) error {
 			return fmt.Errorf("image tag %s: %w", label, err)
 		}
 	}
-	_, err = m.run(ctx, "tag Porto image", "tag", normalizeNerdctlReference(source), normalizeNerdctlReference(target))
+	stored, err := m.storedImageReference(ctx, source)
+	if err != nil {
+		return err
+	}
+	_, err = m.run(ctx, "tag Porto image", "tag", stored, normalizeNerdctlReference(target))
 	return err
 }
 

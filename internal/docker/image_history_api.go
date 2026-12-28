@@ -18,8 +18,13 @@ func (a *API) imageHistory(w http.ResponseWriter, r *http.Request) {
 		writeDockerError(w, err)
 		return
 	}
+	stored, err := a.manager.storedImageReference(r.Context(), id)
+	if err != nil {
+		writeDockerError(w, err)
+		return
+	}
 	output, err := a.manager.runStdout(r.Context(), "read image history",
-		"history", "--no-trunc", "--human=false", "--format", "{{json .}}", normalizeNerdctlReference(id))
+		"history", "--no-trunc", "--human=false", "--format", "{{json .}}", stored)
 	if err != nil {
 		writeDockerError(w, err)
 		return
