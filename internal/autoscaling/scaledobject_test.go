@@ -134,7 +134,7 @@ func TestUpstreamControllerConstructionAcrossClusters(t *testing.T) {
 		clk := clock.RealClock{}
 		controllers := controllers.NewControllers(ctx, nil, clk, c,
 			events.NewRecorder(record.NewFakeRecorder(100)), provider, provider, state.NewCluster(clk, c, provider),
-			nodeoverlay.NewInstanceTypeStore(), prediction.NewStore())
+			nodeoverlay.NewInstanceTypeStore(), prediction.NewStore(c))
 		if len(controllers) < 20 {
 			t.Fatalf("upstream provisioning/disruption/lifecycle controllers missing: %d", len(controllers))
 		}

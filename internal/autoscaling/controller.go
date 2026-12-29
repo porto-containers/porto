@@ -81,7 +81,7 @@ func runController(ctx context.Context, connection clusterConnection, provider *
 	for _, controller := range controllers.NewControllers(
 		ctx, mgr, clock.RealClock{}, mgr.GetClient(),
 		events.NewRecorder(mgr.GetEventRecorderFor("porto-karpenter")), // upstream Recorder uses the legacy event interface
-		provider, provider, cluster, nodeoverlay.NewInstanceTypeStore(), prediction.NewStore(),
+		provider, provider, cluster, nodeoverlay.NewInstanceTypeStore(), prediction.NewStore(mgr.GetClient()),
 	) {
 		if err := controller.Register(ctx, mgr); err != nil {
 			return fmt.Errorf("register upstream Karpenter controller: %w", err)

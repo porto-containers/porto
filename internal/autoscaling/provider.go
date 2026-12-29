@@ -84,16 +84,16 @@ func runtimeName(request kubernetes.ClusterRequest) string {
 
 func (p *localProvider) Name() string                                 { return "porto" }
 func (p *localProvider) RepairPolicies() []cloudprovider.RepairPolicy { return nil }
-func (p *localProvider) Reboot(context.Context, *v1.NodeClaim, string) error {
+func (p *localProvider) Reboot(context.Context, *v1.NodeClaim, string, v1.DisruptionReason) error {
 	return cloudprovider.NewNodeRebootNotImplementedError()
 }
 func (p *localProvider) GetSupportedNodeClasses() []status.Object {
 	return []status.Object{&PortoNodeClass{}}
 }
-func (p *localProvider) IsDrifted(context.Context, *v1.NodeClaim) (cloudprovider.DriftReason, error) {
+func (p *localProvider) GetDriftStatus(context.Context, *v1.NodeClaim) (cloudprovider.DriftStatus, error) {
 	// Machine changes apply only to newly created workers. Existing VMs are never
 	// force-replaced, which could destroy local storage.
-	return "", nil
+	return cloudprovider.NotDrifted, nil
 }
 
 func (p *localProvider) Create(ctx context.Context, claim *v1.NodeClaim) (*v1.NodeClaim, error) {
