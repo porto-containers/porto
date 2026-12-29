@@ -1173,7 +1173,7 @@ for, so one such bump breaks the whole shared pull request. Raise `k8s.io/*`,
 `sigs.k8s.io/controller-runtime` and `sigs.k8s.io/karpenter` together by hand;
 Kubernetes patch releases still arrive automatically.
 
-The Go module currently uses gRPC `v1.86.0-dev`, which includes the upstream
+The Go module currently uses gRPC `v1.88.0-dev`, which includes the upstream
 fix for the missing-authority server panic,
 [GO-2026-6443](https://pkg.go.dev/vuln/GO-2026-6443). Prefer a stable release
 containing the fix when updating this dependency; keep the vulnerability

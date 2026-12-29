@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { DependencyList } from 'react'
 import { errorMessage, isAbortError } from './api'
 import { useDockerMode } from './dockerMode'
@@ -63,15 +63,15 @@ export function usePolledResource<T>(
   const currentError = resource.cacheKey === cacheKey ? error : ''
   const currentLoading = resource.cacheKey === cacheKey ? loading : data === null
   const dataRef = useRef(data)
-  fetcherRef.current = fetcher
-  dataRef.current = data
+  useLayoutEffect(() => {
+    fetcherRef.current = fetcher
+    dataRef.current = data
+  })
 
   useEffect(() => {
     let active = true
     let running = false
     const controller = new AbortController()
-    setError('')
-    setLoading(dataRef.current === null)
     const run = async () => {
       if (running) return
       running = true
@@ -101,6 +101,8 @@ export function usePolledResource<T>(
       active = false
       controller.abort()
       stopPolling()
+      setError('')
+      setLoading(dataRef.current === null)
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [cacheKey, environmentID, intervalMs, reloadToken, ...deps])

@@ -157,11 +157,31 @@ func TestProviderRejectsUnsupportedReboot(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := provider.Reboot(ctx, claim, "synthetic-reboot"); !cloudprovider.IsNodeRebootNotImplementedError(err) {
+	if err := provider.Reboot(ctx, claim, "synthetic-reboot", v1.DisruptionReasonDrifted); !cloudprovider.IsNodeRebootNotImplementedError(err) {
 		t.Fatalf("unsupported reboot must return the upstream terminal error: %v", err)
 	}
 	if len(provider.RepairPolicies()) != 0 || p.scaled != 1 || p.deleted != 0 || len(provider.records) != 1 || active.Load() != 0 {
 		t.Fatal("unsupported reboot must preserve workers without enabling automatic repair")
+	}
+}
+
+func TestProviderNeverReportsDrift(t *testing.T) {
+	ctx := context.Background()
+	provider, _, _, _ := testProvider(t)
+	claim, err := provider.Create(ctx, testClaim("drift"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	provider.config.Machine.CPUs++
+	status, err := provider.GetDriftStatus(ctx, claim)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := status.Validate(); err != nil {
+		t.Fatalf("Karpenter rejects the drift status: %v", err)
+	}
+	if status.Drifted() {
+		t.Fatalf("machine changes must not replace existing workers: %+v", status)
 	}
 }
 
