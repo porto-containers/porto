@@ -1,6 +1,7 @@
 const assert = require('node:assert/strict')
-const { spawnSync } = require('node:child_process')
+const { spawn, spawnSync } = require('node:child_process')
 const crypto = require('node:crypto')
+const { once } = require('node:events')
 const fs = require('node:fs')
 const os = require('node:os')
 const path = require('node:path')
@@ -85,6 +86,23 @@ function policyFixture(t) {
   t.after(() => fs.rmSync(app, { recursive: true, force: true }))
   fs.mkdirSync(path.join(app, 'Contents', 'Resources'), { recursive: true })
   return app
+}
+
+async function lockExclusively(t, file) {
+  const holder = spawn('/usr/bin/perl', ['-MFcntl=:flock', '-e',
+    '$| = 1; open(my $f, "+<", $ARGV[0]) or die $!; flock($f, LOCK_EX | LOCK_NB) or die $!; print "locked"; sleep 120', file],
+  { stdio: ['ignore', 'pipe', 'inherit'] })
+  t.after(() => holder.kill())
+  const [output] = await Promise.race([once(holder.stdout, 'data'), once(holder, 'exit')])
+  assert.equal(String(output), 'locked')
+}
+
+function syntheticImage(t) {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'porto-synthetic-image-'))
+  t.after(() => fs.rmSync(directory, { recursive: true, force: true }))
+  const image = path.join(directory, 'image.dmg')
+  fs.writeFileSync(image, 'synthetic disk image')
+  return image
 }
 
 function installFixture(root, image, architecture) {
@@ -202,11 +220,12 @@ nodeTest('does not silently ignore certificate-import credentials on the prepack
   assert.match(result.stderr, /refus.*ad-hoc/i)
 })
 
-nodeTest('waits out temporary DiskImages contention but still rejects the actual damaged app signature', () => {
+nodeTest('waits out temporary DiskImages contention but still rejects the actual damaged app signature', (t) => {
+  const image = syntheticImage(t)
   let verifications = 0
   let signatureChecks = 0
   let waits = 0
-  assert.throws(() => verifyMacOSDmg('/synthetic/valid-image.dmg', 'amd64', '7.8.9', {
+  assert.throws(() => verifyMacOSDmg(image, 'amd64', '7.8.9', {
     wait: () => { waits++ },
     run: (file, args) => {
       if (file === 'hdiutil' && args[0] === 'verify') {
@@ -228,11 +247,12 @@ nodeTest('waits out temporary DiskImages contention but still rejects the actual
   assert.equal(waits, 1)
 })
 
-nodeTest('does not retry corrupt images or hide persistent DiskImages unavailability', () => {
+nodeTest('does not retry corrupt images or hide persistent DiskImages unavailability', (t) => {
+  const image = syntheticImage(t)
   for (const diagnostic of ['image is corrupt', 'hdiutil: verify failed - Resource temporarily unavailable']) {
     let attempts = 0
     const waits = []
-    assert.throws(() => verifyMacOSDmg('/synthetic/image.dmg', 'arm64', '7.8.9', {
+    assert.throws(() => verifyMacOSDmg(image, 'arm64', '7.8.9', {
       wait: (milliseconds) => { waits.push(milliseconds) },
       run: (file, args) => {
         assert.equal(file, 'hdiutil')
@@ -251,6 +271,21 @@ nodeTest('does not retry corrupt images or hide persistent DiskImages unavailabi
       assert.equal(waits.length, attempts - 1)
     }
   }
+})
+
+nativeTest('verifies an image that a leftover DiskImages helper keeps locked', async (t) => {
+  const { root, app } = fixture(t, 'arm64')
+  await sealMacOSApplication(app)
+  const created = path.join(root, 'created.dmg')
+  command('hdiutil', ['create', '-quiet', '-srcfolder', path.dirname(app), '-format', 'UDZO', created])
+  const image = path.join(root, 'locked.dmg')
+  fs.copyFileSync(created, image)
+  await lockExclusively(t, image)
+  const direct = spawnSync('hdiutil', ['verify', image], { encoding: 'utf8', timeout: 30000 })
+  assert.notEqual(direct.status, 0)
+  assert.match(direct.stderr, /Resource temporarily unavailable/)
+
+  verifyMacOSDmg(image, 'arm64', '7.8.9+fixture.1', { wait: () => assert.fail('must not wait for the lock') })
 })
 
 for (const architecture of ['x86_64', 'arm64']) {
