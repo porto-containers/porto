@@ -45,7 +45,7 @@
     }
   },
   "devDependencies": {
-    "@electron/osx-sign": "^2.7.2",
+    "@electron/osx-sign": "^2.7.3",
     "@electron/packager": "^20.3.1",
     "7zip-bin-full": "^26.6.0",
     "electron": "^45.8.2",
