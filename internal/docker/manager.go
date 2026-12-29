@@ -2313,7 +2313,10 @@ func (m *Manager) InspectImage(ctx context.Context, id, platform string) (json.R
 	if m.windows != nil {
 		return m.inspectWindowsImage(ctx, id, platform)
 	}
-	normalized := normalizeNerdctlReference(id)
+	normalized, err := m.storedImageReference(ctx, id)
+	if err != nil {
+		return nil, err
+	}
 	var listed *Image
 	if platform == "" {
 		image, found, err := m.listedImage(ctx, normalized)
@@ -2358,7 +2361,10 @@ func (m *Manager) inspectNativeImage(ctx context.Context, reference, platform st
 }
 
 func (m *Manager) inspectStoredNativeImage(ctx context.Context, name string) (json.RawMessage, error) {
-	reference := normalizeNerdctlReference(name)
+	reference, err := m.storedImageReference(ctx, name)
+	if err != nil {
+		return nil, err
+	}
 	listed, _, err := m.listedImage(ctx, reference)
 	if err != nil {
 		return nil, err
@@ -2437,6 +2443,9 @@ func imageMatchesIdentifier(image Image, id string) bool {
 			return true
 		}
 	}
+	if requested, ok := canonicalImageReference(id); ok {
+		return image.Digest == requested.Digest().String() && sameImageRepository(image.Repository, requested)
+	}
 	digest := strings.TrimPrefix(id, "sha256:")
 	if len(digest) < 12 {
 		return false
@@ -2490,11 +2499,15 @@ func (m *Manager) RemoveImage(ctx context.Context, id string, force bool) error 
 	if err := validateObjectID(id); err != nil {
 		return err
 	}
+	stored, err := m.removableImageReference(ctx, id)
+	if err != nil {
+		return err
+	}
 	args := []string{"image", "rm"}
 	if force {
 		args = append(args, "--force")
 	}
-	args = append(args, normalizeNerdctlReference(id))
+	args = append(args, stored)
 	_, err = m.runWithTimeout(ctx, max(m.timeout, imageTransferTimeout), "remove Porto image", nil, args...)
 	return err
 }

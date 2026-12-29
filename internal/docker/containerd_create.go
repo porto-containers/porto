@@ -291,6 +291,9 @@ func (r *grpcContainerRuntime) resolveContainerImage(
 	namespacedContext := withContainerdNamespace(ctx, r.namespace)
 	image, err := r.client.GetImage(namespacedContext, imageReference)
 	if errdefs.IsNotFound(err) {
+		image, err = r.localImageByDigest(namespacedContext, named, platform)
+	}
+	if errdefs.IsNotFound(err) {
 		options := []containerd.RemoteOpt{
 			containerd.WithPullUnpack,
 			containerd.WithPullSnapshotter(r.snapshotter),

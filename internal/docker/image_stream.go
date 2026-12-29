@@ -27,7 +27,11 @@ func (m *Manager) startImageSave(ctx context.Context, images []string, platform 
 		if err := validateObjectID(image); err != nil {
 			return nil, err
 		}
-		args = append(args, normalizeNerdctlReference(image))
+		stored, err := m.storedImageReference(ctx, image)
+		if err != nil {
+			return nil, err
+		}
+		args = append(args, stored)
 	}
 	if runtime.GOOS == "windows" {
 		backend, err := m.backend(ctx)
