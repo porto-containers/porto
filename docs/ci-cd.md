@@ -1116,8 +1116,11 @@ on success and failure. `node --test scripts/macos-signing.test.cjs` additionall
 tests both architectures with synthetic native bundles, certificate-preservation
 policy, unchanged runtime bytes, metadata-free tar extraction, and rejected
 tampering/version/architecture mismatches without launching Porto or a daemon.
-DiskImages can briefly return `Resource temporarily unavailable` when verifying
-a newly created image. The verifier retries only that explicit resource-busy
+The helper process behind `hdiutil create` can outlive the command and keep the
+new image locked, so `hdiutil` reports `Resource temporarily unavailable` for
+that file however long it waits. The verifier therefore checks and mounts a
+private temporary copy, which the lock does not cover. As a fallback for other
+short-lived contention, it retries only that explicit resource-busy
 result, at most 14 times over about 50 seconds, with delays of up to five seconds
 inside the original two-minute command deadline, because shared CI runners can
 stay busy for longer than a few seconds. Each retry is reported. Corrupt-image and code-signature

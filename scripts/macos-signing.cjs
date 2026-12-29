@@ -90,14 +90,17 @@ function verifyMacOSDmg(image, architecture, version, { run = spawnSync, wait } 
   if (!expectedArchitecture) throw new Error(`Unsupported macOS package architecture: ${architecture}`)
   const releaseVersion = parseSemver(version).version
   const desktopVersion = releaseVersion.split(/[-+]/, 1)[0]
-  command('hdiutil', ['verify', path.resolve(image)], run, { wait })
   const temporary = fs.mkdtempSync(path.join(os.tmpdir(), 'porto-dmg-verification-'))
   const mount = path.join(temporary, 'mount')
   fs.mkdirSync(mount)
+  const copy = path.join(temporary, path.basename(image))
   let failure
   let cleanupFailure
   try {
-    command('hdiutil', ['attach', '-readonly', '-nobrowse', '-noautoopen', '-mountpoint', mount, path.resolve(image)], run)
+    // The helper behind `hdiutil create` can outlive it and keep the new image locked. The lock does not cover a copy.
+    fs.copyFileSync(image, copy, fs.constants.COPYFILE_FICLONE)
+    command('hdiutil', ['verify', copy], run, { wait })
+    command('hdiutil', ['attach', '-readonly', '-nobrowse', '-noautoopen', '-mountpoint', mount, copy], run)
     const app = path.join(mount, 'Porto.app')
     if (!fs.lstatSync(app).isDirectory()) throw new Error('DMG must contain a Porto.app directory')
     command('/usr/bin/codesign', ['--verify', '--deep', '--strict', app], run)
