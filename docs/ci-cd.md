@@ -50,7 +50,7 @@ claim that the upstream module-only advisory has disappeared.
 
 ## CI details
 
-The `go` job runs on `ubuntu-latest` and `windows-latest` with the current stable toolchain, plus one extra `ubuntu-latest` job on `1.27.3` to guard the exact minimum version declared in `go.mod`. Linux runs `gofmt -l`, `go mod tidy -diff`, and `go test ./... -race`; Windows and the `macos` job run the plain test suite.
+The `go` job runs on `ubuntu-latest` and `windows-latest` with the current stable toolchain, plus one extra `ubuntu-latest` job on `1.27.5` to guard the exact minimum version declared in `go.mod`. Linux runs `gofmt -l`, `go mod tidy -diff`, and `go test ./... -race`; Windows and the `macos` job run the plain test suite.
 
 Hosted macOS runners are scarce, and jobs that never get one fail the run. Each
 run therefore requests only two: `macos` runs vet, the Go suite, the native
@@ -330,7 +330,7 @@ No self-hosted runner carrying the required approval label was registered when
 this blocker was recorded, so the manual workflow has not been dispatched.
 
 The native payload is built from checksum-pinned official source archives with
-Go 1.27.3 or newer and patched crypto/network/sys/logging/gRPC dependencies.
+Go 1.27.5 or newer and patched crypto/network/sys/logging/gRPC dependencies.
 This avoids newly shipping old upstream executable toolchains or the CNI
 release's pinned vulnerable `x/sys` replacement. Each built entry point rejects
 deprecated OpenPGP imports; the ordinary vulnerability audit remains enabled.
@@ -1009,7 +1009,7 @@ harness owns cleanup; it does not grant an untrusted guest a host control socket
 
 Client dependencies live under `scripts/docker-clients`, separate from the
 shipped dashboard/desktop. Both package roots use npm overrides for glob 14.0.6
-and minimatch 11.0.10 in their configured installs to fix
+and minimatch 11.0.31 in their configured installs to fix
 [glob's cancellation bypass](https://github.com/advisories/GHSA-3g3m-2fjr-6pw4),
 [glob's unbounded `ignore` brace expansion](https://github.com/advisories/GHSA-qxr8-q827-836c)
 [minimatch's pattern amplification](https://github.com/advisories/GHSA-g3hv-75wg-m249),
@@ -1191,7 +1191,7 @@ contexts reach this dependency through containerd; keep `v1.20.2` or newer.
 The module graph keeps `golang.org/x/net` at `v0.62.0` or newer for the HTTP/2
 and HTML namespace/text-coalescing security fixes. Standard-library fixes, including compromised intermediate
 certificate distrust ([GO-2026-6809](https://pkg.go.dev/vuln/GO-2026-6809)),
-are included in the minimum supported Go `1.27.3`; use that release or a newer
+are included in the minimum supported Go `1.27.5`; use that release or a newer
 security-patched toolchain for local builds and vulnerability scans.
 
 ## Management and packaging validation
