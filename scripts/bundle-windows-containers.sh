@@ -22,7 +22,7 @@ mkdir -p "$destination/bin" "$destination/licenses"
 destination="$(cd "$destination" && pwd -P)"
 
 compiler="$(go env GOVERSION)"
-node -e 'const match=/^go(\d+)\.(\d+)\.(\d+)$/.exec(process.argv[1]); if(!match || Number(match[1])<1 || (Number(match[1])===1 && (Number(match[2])<27 || (Number(match[2])===27 && Number(match[3])<3)))) throw new Error("Patched Go 1.27.3 or newer is required for native Windows runtime builds")' "$compiler"
+node -e 'const match=/^go(\d+)\.(\d+)\.(\d+)$/.exec(process.argv[1]); if(!match || Number(match[1])<1 || (Number(match[1])===1 && (Number(match[2])<27 || (Number(match[2])===27 && Number(match[3])<5)))) throw new Error("Patched Go 1.27.5 or newer is required for native Windows runtime builds")' "$compiler"
 export GOTOOLCHAIN="$compiler"
 
 download() {
