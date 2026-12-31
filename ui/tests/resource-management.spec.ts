@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test'
 import type { AccelerationStatus } from '../src/acceleration'
 import type { EngineResourceStatus, SaverStatus } from '../src/resourceManagement'
 
-async function mockResources(page: Page) {
+async function mockResources(page: Page, engineOverrides: Partial<EngineResourceStatus> = {}) {
   const mutations: Array<{ path: string; method: string; body: unknown }> = []
   const saver: SaverStatus = {
     state: { config: { mode: 'disabled', idleSeconds: 300, wakeSeconds: 60, maxPending: 64, maxBodyBytes: 16777216, suspendEngine: false, exclusions: [], overrides: {} }, entries: {}, events: [], pending: 0 },
@@ -13,8 +13,8 @@ async function mockResources(page: Page) {
     capabilities: { hostOS: 'darwin', hostArchitecture: 'arm64', guestArchitecture: 'arm64', vmType: 'vz', limaVersion: 'synthetic-lima',
       virtualization: { supported: true }, rosettaHost: { supported: true }, rosetta: { supported: false }, binfmt: { supported: true }, amd64Handler: 'qemu' },
   }
-  const engine: EngineResourceStatus = { limits: { cpus: 4, memoryMiB: 4096, diskGiB: 20, swapMiB: null },
-    supported: true, restartRequired: false, current: { cpus: 4, memory: 4294967296, disk: 21474836480, status: 'Running', vmType: 'vz' } }
+  const engine: EngineResourceStatus = { limits: { cpus: 4, memoryMiB: 4096, diskGiB: 20, swapMiB: null }, defaultMemoryMiB: 4096,
+    supported: true, restartRequired: false, current: { cpus: 4, memory: 4294967296, disk: 21474836480, status: 'Running', vmType: 'vz' }, ...engineOverrides }
   const shares: { supported: boolean; version: string; shares: unknown[] } = { supported: true, version: '0.18.1-porto.1', shares: [] }
   const settings = {
     cleanupLocalMerged: false, cleanupRemoteMerged: false, pruneRemoteTracking: false, protectedBranches: ['main'],
@@ -180,6 +180,17 @@ test('CPU memory swap and disk budgets remain pending until an explicit idle res
   expect(fixture.mutations[0]).toMatchObject({ path: '/api/docker/engine/resources', body: { cpus: 2, memoryMiB: 2048, swapMiB: 0, diskGiB: 40 } })
   expect(fixture.mutations).toHaveLength(1)
 })
+
+for (const { state, current, expected } of [
+  { state: 'the default before an engine exists', current: undefined, expected: '4096' },
+  { state: 'the size of an existing engine', current: { cpus: 4, memory: 6442450944, disk: 21474836480, status: 'Running', vmType: 'vz' }, expected: '6144' },
+]) {
+  test(`an unset memory budget shows ${state} instead of zero`, async ({ page }) => {
+    await mockResources(page, { limits: { cpus: 0, memoryMiB: 0, diskGiB: 0, swapMiB: null }, current })
+    const region = page.getByRole('region', { name: 'Engine resource budgets', exact: true })
+    await expect(region.getByLabel('Memory (MiB)', { exact: true })).toHaveValue(expected)
+  })
+}
 
 test('optimized sharing selects one registered root and displays conflicts without discarding either copy', async ({ page }) => {
   const fixture = await mockResources(page)

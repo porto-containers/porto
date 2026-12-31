@@ -97,8 +97,15 @@ porto docker engine-resources apply --restart-engine
 porto docker engine-resources status
 ```
 
-CPU, memory and disk zeroes preserve existing settings or the provider's defaults
-for a new engine. Omitted swap leaves it unchanged; swap zero disables only
+A new engine gets 4096 MiB of memory unless another budget is saved. On a host
+with little RAM, save a smaller budget before installing the engine. Settings
+shows the memory in effect: the saved budget, else the engine's current size,
+else the default. If a memory-heavy build is killed, raise the budget, for
+example `--memory 8192`, and apply it.
+
+In the CLI, a memory budget of zero keeps an existing engine's size or uses the
+default for a new one. CPU and disk zeroes preserve existing settings or the
+provider's defaults for a new engine. Omitted swap leaves it unchanged; swap zero disables only
 Porto-owned swap. Managed swap uses an owned Linux swap file and refuses
 unmanaged swap or unsupported filesystems. Other guest provisions are preserved.
 

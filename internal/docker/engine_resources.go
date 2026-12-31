@@ -17,6 +17,8 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
+const DefaultEngineMemoryMiB = 4096
+
 type EngineLimits struct {
 	CPUs      int  `json:"cpus"`
 	MemoryMiB int  `json:"memoryMiB"`
@@ -25,16 +27,17 @@ type EngineLimits struct {
 }
 
 type EngineResourceStatus struct {
-	Limits          EngineLimits         `json:"limits"`
-	Current         *EngineConfiguration `json:"current,omitempty"`
-	Supported       bool                 `json:"supported"`
-	RestartRequired bool                 `json:"restartRequired"`
-	Message         string               `json:"message,omitempty"`
+	Limits           EngineLimits         `json:"limits"`
+	DefaultMemoryMiB int                  `json:"defaultMemoryMiB"`
+	Current          *EngineConfiguration `json:"current,omitempty"`
+	Supported        bool                 `json:"supported"`
+	RestartRequired  bool                 `json:"restartRequired"`
+	Message          string               `json:"message,omitempty"`
 }
 
 func (m *Manager) EngineResourceStatus(ctx context.Context) (EngineResourceStatus, error) {
 	limits, err := m.EngineLimits()
-	status := EngineResourceStatus{Limits: limits}
+	status := EngineResourceStatus{Limits: limits, DefaultMemoryMiB: DefaultEngineMemoryMiB}
 	if err != nil {
 		return status, err
 	}
@@ -81,7 +84,7 @@ func (limits EngineLimits) Validate() error {
 		limits.MemoryMiB < 0 || limits.MemoryMiB != 0 && limits.MemoryMiB < 512 || limits.MemoryMiB > 1048576 ||
 		limits.DiskGiB < 0 || limits.DiskGiB > 10240 ||
 		limits.SwapMiB != nil && (*limits.SwapMiB < 0 || *limits.SwapMiB > 65536) {
-		return errors.New("engine budgets require CPUs=0..128, memory=0 or 512..1048576 MiB, disk=0..10240 GiB, and swap=0..65536 MiB; zero CPU/memory/disk preserves provider defaults")
+		return errors.New("engine budgets require CPUs=0..128, memory=0 or 512..1048576 MiB, disk=0..10240 GiB, and swap=0..65536 MiB; zero CPU/memory/disk preserves current settings or the defaults for a new engine")
 	}
 	return nil
 }
@@ -143,9 +146,11 @@ func (m *Manager) resourceCreateArguments(owner string) ([]string, error) {
 	if limits.CPUs > 0 {
 		arguments = append(arguments, "--cpus="+strconv.Itoa(limits.CPUs))
 	}
-	if limits.MemoryMiB > 0 {
-		arguments = append(arguments, "--memory="+strconv.FormatFloat(float64(limits.MemoryMiB)/1024, 'f', -1, 64))
+	memoryMiB := limits.MemoryMiB
+	if memoryMiB == 0 {
+		memoryMiB = DefaultEngineMemoryMiB
 	}
+	arguments = append(arguments, "--memory="+strconv.FormatFloat(float64(memoryMiB)/1024, 'f', -1, 64))
 	if limits.DiskGiB > 0 {
 		arguments = append(arguments, "--disk="+strconv.Itoa(limits.DiskGiB))
 	}

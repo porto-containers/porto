@@ -2,7 +2,7 @@ import { useRef, useState } from 'react'
 import { apiGet, apiSend, errorMessage } from '../api'
 import { usePolledResource } from '../hooks'
 import { useMessages } from '../useMessages'
-import { isSaverMode, parseSaverOverrides, SAVER_MODES } from '../resourceManagement'
+import { effectiveEngineLimits, isSaverMode, parseSaverOverrides, SAVER_MODES } from '../resourceManagement'
 import type { EngineLimits, EngineResourceStatus, SaverConfig, SaverStatus } from '../resourceManagement'
 import type { DockerContainer } from '../types'
 
@@ -123,14 +123,14 @@ export function EngineResourceSettings() {
   const [dirty, setDirty] = useState(false)
   if (status.data && status.data !== prior) {
     setPrior(status.data)
-    if (!dirty) setDraft(status.data.limits)
+    if (!dirty && status.data.limits) setDraft(effectiveEngineLimits(status.data))
   }
   return (
     <section className="integration platformSettings" aria-labelledby="engine-resource-title">
       <div className="hygieneIntro">
         <h2 id="engine-resource-title">Engine resource budgets</h2>
         <p>CPU, memory, swap, and disk budgets apply to Porto's owned Lima VM, not to external/native containerd.</p>
-        <p className="hintLine">Existing engines require an explicit idle restart. Disks can grow but never shrink. Zero CPU/memory/disk preserves current settings or provider defaults; blank swap leaves guest swap unmanaged.</p>
+        <p className="hintLine">Existing engines require an explicit idle restart. Disks can grow but never shrink. New engines get {status.data?.defaultMemoryMiB ?? 4096} MiB of memory unless you change it. Zero CPU/disk preserves current settings or provider defaults; blank swap leaves guest swap unmanaged.</p>
       </div>
       <div className="hygieneControls">
         {(status.error || action.error) && <p className="errorLine" role="alert">{action.error || status.error}</p>}
@@ -145,8 +145,8 @@ export function EngineResourceSettings() {
             action.notifyNotice('resources', 'Engine budgets saved. Apply them after stopping active workloads.')
           })
         }}>
-          {([['cpus', 'Virtual CPUs', 128], ['memoryMiB', 'Memory (MiB)', 1048576], ['diskGiB', 'Disk (GiB)', 10240]] as const).map(([key, label, max]) => (
-            <label className="settingsField" key={key}><span>{label}</span><input type="number" min={0} max={max} step={1} value={draft[key]} disabled={action.busy || !status.data?.supported} onChange={(event) => { setDraft({ ...draft, [key]: Number(event.target.value) }); setDirty(true) }} /></label>
+          {([['cpus', 'Virtual CPUs', 0, 128], ['memoryMiB', 'Memory (MiB)', 512, 1048576], ['diskGiB', 'Disk (GiB)', 0, 10240]] as const).map(([key, label, min, max]) => (
+            <label className="settingsField" key={key}><span>{label}</span><input type="number" min={min} max={max} step={1} value={draft[key]} disabled={action.busy || !status.data?.supported} onChange={(event) => { setDraft({ ...draft, [key]: Number(event.target.value) }); setDirty(true) }} /></label>
           ))}
           <label className="settingsField"><span>Managed guest swap (MiB)</span><input type="number" min={0} max={65536} step={1} value={draft.swapMiB ?? ''} placeholder="Leave existing swap unchanged" disabled={action.busy || !status.data?.supported} onChange={(event) => { setDraft({ ...draft, swapMiB: event.target.value === '' ? null : Number(event.target.value) }); setDirty(true) }} /></label>
           <div className="platformActions">
