@@ -123,7 +123,7 @@ export function EngineResourceSettings() {
   const [dirty, setDirty] = useState(false)
   if (status.data && status.data !== prior) {
     setPrior(status.data)
-    if (!dirty) setDraft(effectiveEngineLimits(status.data))
+    if (!dirty && status.data.limits) setDraft(effectiveEngineLimits(status.data))
   }
   return (
     <section className="integration platformSettings" aria-labelledby="engine-resource-title">
