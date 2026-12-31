@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"flag"
+	"fmt"
 	"net/url"
 	"os"
 	"strings"
@@ -103,7 +104,7 @@ func engineResourcesCmd(args []string) error {
 	limits := current.Limits
 	flags := flag.NewFlagSet("docker engine-resources configure", flag.ContinueOnError)
 	flags.IntVar(&limits.CPUs, "cpus", limits.CPUs, "engine virtual CPU budget")
-	flags.IntVar(&limits.MemoryMiB, "memory", limits.MemoryMiB, "engine memory budget in MiB")
+	flags.IntVar(&limits.MemoryMiB, "memory", limits.MemoryMiB, fmt.Sprintf("engine memory budget in MiB; zero keeps the current size, or %d for a new engine", portodocker.DefaultEngineMemoryMiB))
 	flags.IntVar(&limits.DiskGiB, "disk", limits.DiskGiB, "engine disk budget in GiB; existing disks may only grow")
 	swap := flags.Int("swap", 0, "managed guest swap budget in MiB; zero disables owned swap")
 	if err := flags.Parse(args[1:]); err != nil {

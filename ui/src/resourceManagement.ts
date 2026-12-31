@@ -28,10 +28,16 @@ export type SaverStatus = {
 export type EngineLimits = { cpus: number; memoryMiB: number; swapMiB: number | null; diskGiB: number }
 export type EngineResourceStatus = {
   limits: EngineLimits
+  defaultMemoryMiB: number
   supported: boolean
   restartRequired: boolean
   current?: { cpus: number; memory: number; disk: number; status: string; vmType: string }
   message?: string
+}
+
+export function effectiveEngineLimits({ limits, current, defaultMemoryMiB }: EngineResourceStatus): EngineLimits {
+  const currentMemoryMiB = current ? Math.round(current.memory / (1024 * 1024)) : 0
+  return { ...limits, memoryMiB: limits.memoryMiB || currentMemoryMiB || defaultMemoryMiB }
 }
 
 export function isSaverMode(value: string): value is SaverMode {

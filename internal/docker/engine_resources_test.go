@@ -63,6 +63,25 @@ func TestEngineResourcePlanPreservesUnrelatedProvisionsAndDisks(t *testing.T) {
 	}
 }
 
+func TestNewEngineMemoryDefaultsToFourGiBUnlessConfigured(t *testing.T) {
+	manager := &Manager{stateDir: t.TempDir()}
+	for _, test := range []struct {
+		memoryMiB int
+		want      string
+	}{{0, "--memory=4"}, {8192, "--memory=8"}, {1536, "--memory=1.5"}} {
+		if err := manager.SetEngineLimits(context.Background(), EngineLimits{MemoryMiB: test.memoryMiB}); err != nil {
+			t.Fatal(err)
+		}
+		arguments, err := manager.resourceCreateArguments("synthetic-owner")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(arguments) != 1 || arguments[0] != test.want {
+			t.Fatalf("memory budget %d created an engine with %v, want %s", test.memoryMiB, arguments, test.want)
+		}
+	}
+}
+
 func TestNewEngineSwapBudgetAppendsWithoutReplacingTemplateSetup(t *testing.T) {
 	swap := 0
 	expression, err := engineLimitsExpression(EngineConfiguration{VMType: "qemu"}, nil, EngineLimits{SwapMiB: &swap}, "synthetic-owner")
