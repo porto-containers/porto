@@ -43,6 +43,7 @@ type Capabilities struct {
 	Binfmt             Capability        `json:"binfmt"`
 	AMD64Handler       string            `json:"amd64Handler,omitempty"`
 	Handlers           map[string]string `json:"handlers,omitempty"`
+	EngineBinfmt       string            `json:"-"`
 }
 
 type Selection struct {
@@ -116,6 +117,10 @@ func Select(capabilities Capabilities, policy, platform string) (Selection, erro
 	}
 	if policy == NativeOnly {
 		return selection, fmt.Errorf("native-only policy rejects %s on a linux/%s backend", selection.Platform, guest)
+	}
+	if capabilities.EngineBinfmt == EngineBinfmtIncomplete && capabilities.Handlers[target.Architecture] == "" &&
+		!(target.Architecture == "amd64" && capabilities.AMD64Handler != "") {
+		return selection, fmt.Errorf("%s emulation is %s", selection.Platform, engineBinfmtMissing)
 	}
 	if target.Architecture == "amd64" && guest == "arm64" {
 		if capabilities.AMD64Handler == "rosetta" && capabilities.Rosetta.Supported && policy != QEMUCompatible {

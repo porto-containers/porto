@@ -650,6 +650,19 @@ installed packages and repair missing or disabled registrations without
 downloading them again. Provisioning failures are reported instead of claiming
 that the engine is ready.
 
+Since Linux 6.7, `binfmt_misc` is separate for each user namespace, and the
+rootless engine runs containers in its own. The first privileged container that
+mounts `binfmt_misc` there, including `tonistiigi/binfmt --install` and
+`docker/setup-qemu-action`, would create an empty instance that hides the VM's
+handlers and makes every foreign container fail with `exec format error`.
+Porto prevents this by keeping an instance mounted in the engine's namespace
+with a copy of the VM's `F` handlers, so it follows the selected Rosetta or QEMU
+translator. Porto sets it up when the engine starts and checks it before each
+container create, start or build, repairing it without restarting the engine or
+running containers. Repairs and failures are written to the daemon log. Direct
+`nerdctl` commands skip that check; run `porto docker engine-start` to repair
+emulation by hand. Older kernels share the VM's handlers and need none of this.
+
 BuildKit may retain a stale 32-bit platform list after emulation is enabled.
 Porto refreshes only the BuildKit user service once when required, then verifies
 its reported platforms. The VM, containerd, and running containers stay up.

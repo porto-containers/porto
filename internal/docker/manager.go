@@ -86,6 +86,7 @@ type Manager struct {
 	directCLI                 bool
 	dialBuildKit              func(context.Context) (net.Conn, error)
 	installMu                 sync.Mutex
+	binfmtMu                  sync.Mutex
 	ownershipProbe            chan struct{}
 	cleanupMu                 sync.Mutex
 	inventoryMu               sync.Mutex

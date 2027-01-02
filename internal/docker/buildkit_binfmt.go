@@ -4,6 +4,7 @@ import (
 	"context"
 	"time"
 
+	"github.com/porto-containers/porto/internal/acceleration"
 	"github.com/porto-containers/porto/internal/runtimes"
 )
 
@@ -117,5 +118,22 @@ func (m *Manager) installLimaBinfmt(ctx context.Context, ownerID string) error {
 	if err := m.configureAMD64Handler(ctx); err != nil {
 		return err
 	}
+	if err := m.protectEngineBinfmt(ctx, ownerID); err != nil {
+		return err
+	}
 	return m.refreshLimaBuildKitPlatforms(ctx, ownerID)
+}
+
+// protectEngineBinfmt registers the VM's emulation handlers in the user namespace where containers
+// run, without restarting the engine.
+func (m *Manager) protectEngineBinfmt(ctx context.Context, ownerID string) error {
+	_, err := m.runCommand(ctx, time.Minute, "register emulation in the container engine's namespace", nil,
+		"limactl", engineBinfmtArguments(ownerID)...)
+	return err
+}
+
+func engineBinfmtArguments(ownerID string) []string {
+	return append([]string{"shell", "--workdir=/", engineInstanceName, "--",
+		"sh", "-c", limaOwnedRuntimeCommand, "porto-runtime-command", ownerID},
+		acceleration.EngineBinfmtRepairCommand()...)
 }

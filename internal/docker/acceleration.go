@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"strings"
 	"time"
 
@@ -47,9 +48,26 @@ func (m *Manager) AccelerationCapabilities(ctx context.Context) (acceleration.Ca
 		command.Name = backend.name
 		command.Args = []string{"shell", "--workdir=/", backend.limaInstance, "--", "sh", "-c", acceleration.GuestProbeScript}
 	}
-	probeContext, cancel := context.WithTimeout(ctx, 20*time.Second)
+	capabilities, err := m.probeGuest(ctx, host, command)
+	if err != nil || capabilities.EngineBinfmt == "" || backend.limaInstance != engineInstanceName || backend.ownerID == "" {
+		return capabilities, err
+	}
+	m.binfmtMu.Lock()
+	defer m.binfmtMu.Unlock()
+	if capabilities.EngineBinfmt == acceleration.EngineBinfmtIncomplete {
+		slog.Warn("Emulation handlers are missing in the container engine's namespace; repairing them")
+	}
+	if err := m.protectEngineBinfmt(ctx, backend.ownerID); err != nil {
+		slog.Error("Could not register emulation handlers in the container engine's namespace", "error", err)
+		return capabilities, nil
+	}
+	return m.probeGuest(ctx, host, command)
+}
+
+func (m *Manager) probeGuest(ctx context.Context, host acceleration.Capabilities, command runtimes.Command) (acceleration.Capabilities, error) {
+	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
 	defer cancel()
-	output, err := m.runner.Run(probeContext, command)
+	output, err := m.runner.Run(ctx, command)
 	if err != nil {
 		return host, runtimes.CommandError("probe backend architecture", output, err)
 	}
