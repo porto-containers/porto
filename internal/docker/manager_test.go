@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -38,6 +39,7 @@ type engineInstallRunner struct {
 	created          bool
 	ownerID          string
 	binfmtConfigured bool
+	binfmtProtected  bool
 	binfmtErr        error
 	removed          bool
 	commands         []runtimes.Command
@@ -190,6 +192,9 @@ func (r *engineInstallRunner) Run(_ context.Context, command runtimes.Command) (
 			}
 			r.binfmtConfigured = true
 			return []byte("configure guest QEMU/binfmt\n"), r.binfmtErr
+		case slices.Equal(command.Args, engineBinfmtArguments(r.ownerID)):
+			r.binfmtProtected = true
+			return nil, nil
 		case joined == "shell --workdir=/ porto-engine -- nerdctl version":
 			return []byte("nerdctl version 2.1.0\n"), nil
 		case joined == "shell --workdir=/ porto-engine -- nerdctl info --format {{.ServerVersion}}":
@@ -1220,6 +1225,9 @@ func TestInstallEngineReconcilesMultiPlatformBuilds(t *testing.T) {
 				}
 				if !runner.binfmtConfigured {
 					t.Fatal("engine installation skipped multi-platform setup")
+				}
+				if runner.binfmtProtected == setupFails {
+					t.Fatalf("engine namespace emulation configured = %t, want %t", runner.binfmtProtected, !setupFails)
 				}
 			})
 		}

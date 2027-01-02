@@ -126,6 +126,9 @@ func (m *Manager) ApplyAcceleration(ctx context.Context, restartConfirmed bool) 
 		if err != nil {
 			return err
 		}
+		if err := m.protectEngineBinfmt(ctx, state.OwnerID); err != nil {
+			return err
+		}
 		return m.refreshLimaBuildKitPlatforms(ctx, state.OwnerID)
 	})
 }

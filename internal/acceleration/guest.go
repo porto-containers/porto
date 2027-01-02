@@ -10,38 +10,76 @@ import (
 const GuestProbeScript = `set -eu
 printf 'architecture=%s\n' "$(uname -m)"
 root=/proc/sys/fs/binfmt_misc
-enabled=false
-if [ -r "$root/status" ]; then
+` + engineNamespaceScript + `
+binfmt_enabled() {
+  [ -r "$1/status" ] || return 1
   while IFS= read -r line || [ -n "$line" ]; do
-    if [ "$line" = enabled ]; then enabled=true; fi
-  done < "$root/status"
-fi
-if [ "$enabled" != true ]; then
+    if [ "$line" = enabled ]; then return 0; fi
+  done < "$1/status"
+  return 1
+}
+read_handlers() {
+  handlers=' '
+  for name in rosetta qemu-x86_64 qemu-aarch64 qemu-arm qemu-i386 qemu-riscv64 qemu-ppc64le qemu-s390x; do
+    file="$1/$name"
+    [ -r "$file" ] || continue
+    enabled=false
+    fixed=false
+    interpreter=
+    interpreters=0
+    while IFS= read -r line || [ -n "$line" ]; do
+      case "$line" in
+        enabled) enabled=true ;;
+        'flags: '*F*) fixed=true ;;
+        'interpreter '*)
+          interpreter="${line#interpreter }"
+          interpreters=$((interpreters + 1))
+          ;;
+      esac
+    done < "$file"
+    [ "$enabled" = true ] && [ "$fixed" = true ] || continue
+    [ "$interpreters" -eq 1 ] && [ -n "$interpreter" ] && [ -x "$interpreter" ] || continue
+    handlers="$handlers$name "
+  done
+}
+# The last mount on a path is the visible one.
+binfmt_device() {
+  device=
+  while read -r _ _ current _ point rest; do
+    case "$point $rest" in
+      '/proc/sys/fs/binfmt_misc '*' - binfmt_misc '*) device="$current" ;;
+    esac
+  done < "$1"
+}
+if ! binfmt_enabled "$root"; then
   printf 'binfmt=disabled\n'
   exit 0
 fi
+read_handlers "$root"
+if engine_has_binfmt_namespace && [ -r "$proc/$child_pid/mountinfo" ]; then
+  binfmt_device "$proc/self/mountinfo"
+  guest_device="$device"
+  binfmt_device "$proc/$child_pid/mountinfo"
+  if [ -z "$device" ] || [ "$device" = "$guest_device" ]; then
+    printf 'engine-binfmt=unprotected\n'
+  else
+    guest_handlers="$handlers"
+    engine_root="$proc/$child_pid/root/proc/sys/fs/binfmt_misc"
+    complete=true
+    handlers=' '
+    if binfmt_enabled "$engine_root"; then read_handlers "$engine_root"; else complete=false; fi
+    for name in $guest_handlers; do
+      case "$handlers" in *" $name "*) ;; *) complete=false ;; esac
+    done
+    for name in rosetta qemu-x86_64; do
+      case "$guest_handlers" in *" $name "*) continue ;; esac
+      case "$handlers" in *" $name "*) complete=false ;; esac
+    done
+    if [ "$complete" != true ]; then printf 'engine-binfmt=incomplete\n'; fi
+  fi
+fi
 printf 'binfmt=enabled\n'
-for name in rosetta qemu-x86_64 qemu-aarch64 qemu-arm qemu-i386 qemu-riscv64 qemu-ppc64le qemu-s390x; do
-  file="$root/$name"
-  [ -r "$file" ] || continue
-  enabled=false
-  fixed=false
-  interpreter=
-  interpreters=0
-  while IFS= read -r line || [ -n "$line" ]; do
-    case "$line" in
-      enabled) enabled=true ;;
-      'flags: '*F*) fixed=true ;;
-      'interpreter '*)
-        interpreter="${line#interpreter }"
-        interpreters=$((interpreters + 1))
-        ;;
-    esac
-  done < "$file"
-  [ "$enabled" = true ] && [ "$fixed" = true ] || continue
-  [ "$interpreters" -eq 1 ] && [ -n "$interpreter" ] && [ -x "$interpreter" ] || continue
-  printf 'handler=%s\n' "$name"
-done
+for name in $handlers; do printf 'handler=%s\n' "$name"; done
 `
 
 func WithGuestProbe(host Capabilities, output []byte) (Capabilities, error) {
@@ -53,6 +91,8 @@ func WithGuestProbe(host Capabilities, output []byte) (Capabilities, error) {
 		switch key {
 		case "architecture":
 			host.GuestArchitecture = Architecture(value)
+		case "engine-binfmt":
+			host.EngineBinfmt = value
 		case "binfmt":
 			enabled = value == "enabled"
 		case "handler":
@@ -85,6 +125,9 @@ func WithGuestProbe(host Capabilities, output []byte) (Capabilities, error) {
 	}
 	host.Binfmt = Capability{Supported: enabled && len(host.Handlers) > 0,
 		Reason: "no enabled, executable, fix-binary QEMU handler was found in this backend"}
+	if host.EngineBinfmt == EngineBinfmtIncomplete {
+		host.Binfmt.Reason = "foreign-architecture emulation is " + engineBinfmtMissing
+	}
 	if host.Binfmt.Supported {
 		host.Binfmt.Reason = ""
 	}
