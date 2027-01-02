@@ -109,6 +109,8 @@ func (e syntheticEngine) guestScript(script, binfmtRoot string) string {
 	if !strings.Contains(script, "root=/proc/sys/fs/binfmt_misc\n") {
 		e.t.Fatal("the synthetic guest cannot redirect binfmt access away from the host")
 	}
+	// Windows SSH clients collapse doubled backslashes in command arguments.
+	script = strings.ReplaceAll(script, `\\`, `\`)
 	return strings.NewReplacer(
 		"root=/proc/sys/fs/binfmt_misc\n", "root="+quote(binfmtRoot)+"\n",
 		"proc=/proc\n", "proc="+quote(e.path("proc"))+"\n",

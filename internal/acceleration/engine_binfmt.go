@@ -52,7 +52,9 @@ const engineBinfmtRepairScript = `set -eu
 root=/proc/sys/fs/binfmt_misc
 ` + engineNamespaceScript + `
 ` + readBinfmtEntry + `
-escape() { printf '%s' "$1" | sed 's/../\\x&/g'; }
+# Windows SSH clients collapse doubled backslashes, so none may appear in this script.
+backslash="$(printf '\134')"
+escape() { printf '%s' "$1" | sed "s/../$backslash${backslash}x&/g"; }
 engine_has_binfmt_namespace || exit 0
 # Prepared in full first: emulation is unavailable between the mount and the registrations.
 entries="$(for file in "$root"/rosetta "$root"/qemu-*; do
