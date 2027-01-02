@@ -13,7 +13,7 @@ import (
 	"time"
 )
 
-var Version = "1.14.1"
+var Version = "1.14.2"
 
 const (
 	AppName                  = "porto"
